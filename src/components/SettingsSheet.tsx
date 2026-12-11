@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
   CURRENCIES,
+  type ChartFrequency,
   type ChartVariant,
   type Settings,
   type ThemeName,
@@ -238,6 +239,20 @@ export function SettingsSheet(props: {
                 { v: "simple", label: "Simple" },
               ]}
               onPick={(v) => props.onSet("chartVariant", v as ChartVariant)}
+            />
+          </div>
+
+          <div class="sh-row">
+            <span>Frequency</span>
+            <Seg
+              label="Chart frequency"
+              value={s.chartFrequency}
+              options={[
+                { v: "week", label: "Week" },
+                { v: "month", label: "Month" },
+                { v: "year", label: "Year" },
+              ]}
+              onPick={(v) => props.onSet("chartFrequency", v as ChartFrequency)}
             />
           </div>
 

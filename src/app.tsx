@@ -98,8 +98,10 @@ export function App() {
           activeTag={activeTag}
           showAll={ui.showAll}
           chartVariant={ui.settings.chartVariant}
+          chartFrequency={ui.settings.chartFrequency}
           currency={ui.settings.currency}
           onSelectMonth={ui.setMonth}
+          onSelectYear={ui.setYear}
         />
 
         <MonthTabs month={ui.month} onSet={ui.setMonth} />

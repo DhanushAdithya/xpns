@@ -1,9 +1,25 @@
 import { useMemo } from "preact/hooks";
-import { parseDateKey } from "../state/dates";
+import {
+  daysInYear,
+  jan1MondayOffset,
+  monthOfYear,
+  parseDateKey,
+  ymdToIdx,
+} from "../state/dates";
 import { EARNED_COLOR, PALETTE, SPENT_COLOR } from "../state/palette";
-import type { ChartVariant } from "../state/settings";
+import type { ChartFrequency, ChartVariant } from "../state/settings";
 import type { Entry, Tag } from "../state/store";
 import { formatCompactMoney, formatMoney, monthNames } from "../ui/i18n";
+
+interface ChartBucket {
+  key: string | number;
+  label: string;
+  fullLabel: string;
+  earned: number;
+  spent: number;
+  active: boolean;
+  onSelect: () => void;
+}
 
 export function MidChart(props: {
   year: number;
@@ -12,36 +28,127 @@ export function MidChart(props: {
   activeTag: Tag | undefined;
   showAll: boolean;
   chartVariant: ChartVariant;
+  chartFrequency: ChartFrequency;
   currency: string;
   onSelectMonth: (m: number) => void;
+  onSelectYear: (y: number) => void;
 }) {
   const monthsShort = useMemo(() => monthNames(), []);
 
   const stats = useMemo(() => {
-    const earned = new Array<number>(12).fill(0);
-    const spent = new Array<number>(12).fill(0);
+    const scoped = props.entries.filter(
+      (e) =>
+        props.showAll || !props.activeTag || e.tagId === props.activeTag.id,
+    );
 
-    for (const e of props.entries) {
-      if (!props.showAll && props.activeTag && e.tagId !== props.activeTag.id) {
-        continue;
+    const buckets: ChartBucket[] = [];
+
+    if (props.chartFrequency === "week") {
+      const totalDays = daysInYear(props.year);
+      const offset = jan1MondayOffset(props.year);
+      const weekCount = Math.ceil((offset + totalDays) / 7);
+      const earned = new Array<number>(weekCount).fill(0);
+      const spent = new Array<number>(weekCount).fill(0);
+
+      for (const e of scoped) {
+        const p = parseDateKey(e.date);
+        if (!p || p.y !== props.year) continue;
+        const idx = ymdToIdx(p.y, p.m, p.d);
+        const w = Math.floor((idx + offset) / 7);
+        if (e.kind === "income") earned[w] += e.amount;
+        else spent[w] += e.amount;
       }
-      const p = parseDateKey(e.date);
-      if (!p || p.y !== props.year) continue;
-      if (e.kind === "income") {
-        earned[p.m] += e.amount;
-      } else {
-        spent[p.m] += e.amount;
+
+      for (let w = 0; w < weekCount; w++) {
+        const startIdx = Math.max(0, w * 7 - offset);
+        const endIdx = Math.min(totalDays - 1, (w + 1) * 7 - 1 - offset);
+        const startM = monthOfYear(props.year, startIdx);
+        const endM = monthOfYear(props.year, endIdx);
+        const isActive = props.month >= startM && props.month <= endM;
+        const showLabel = w === 0 || (w + 1) % 10 === 0 || w === weekCount - 1;
+        buckets.push({
+          key: `w${w}`,
+          label: showLabel ? `W${w + 1}` : "",
+          fullLabel: `W${w + 1} (${monthsShort[startM]}) ${props.year}`,
+          earned: earned[w],
+          spent: spent[w],
+          active: isActive,
+          onSelect: () => props.onSelectMonth(startM),
+        });
+      }
+    } else if (props.chartFrequency === "year") {
+      const earnedByYear = new Map<number, number>();
+      const spentByYear = new Map<number, number>();
+      let minYear = props.year - 4;
+      let maxYear = props.year;
+
+      for (const e of scoped) {
+        const p = parseDateKey(e.date);
+        if (!p) continue;
+        if (p.y < minYear) minYear = p.y;
+        if (p.y > maxYear) maxYear = p.y;
+        if (e.kind === "income") {
+          earnedByYear.set(p.y, (earnedByYear.get(p.y) ?? 0) + e.amount);
+        } else {
+          spentByYear.set(p.y, (spentByYear.get(p.y) ?? 0) + e.amount);
+        }
+      }
+
+      for (let y = minYear; y <= maxYear; y++) {
+        buckets.push({
+          key: y,
+          label: String(y),
+          fullLabel: String(y),
+          earned: earnedByYear.get(y) ?? 0,
+          spent: spentByYear.get(y) ?? 0,
+          active: y === props.year,
+          onSelect: () => props.onSelectYear(y),
+        });
+      }
+    } else {
+      const earned = new Array<number>(12).fill(0);
+      const spent = new Array<number>(12).fill(0);
+
+      for (const e of scoped) {
+        const p = parseDateKey(e.date);
+        if (!p || p.y !== props.year) continue;
+        if (e.kind === "income") earned[p.m] += e.amount;
+        else spent[p.m] += e.amount;
+      }
+
+      for (let m = 0; m < 12; m++) {
+        buckets.push({
+          key: m,
+          label: monthsShort[m],
+          fullLabel: `${monthsShort[m]} ${props.year}`,
+          earned: earned[m],
+          spent: spent[m],
+          active: m === props.month,
+          onSelect: () => props.onSelectMonth(m),
+        });
       }
     }
 
-    const totalEarned = earned.reduce((a, b) => a + b, 0);
-    const totalSpent = spent.reduce((a, b) => a + b, 0);
-    const net = earned.map((e, i) => e - spent[i]);
+    const totalEarned = buckets.reduce((s, b) => s + b.earned, 0);
+    const totalSpent = buckets.reduce((s, b) => s + b.spent, 0);
+    const net = buckets.map((b) => b.earned - b.spent);
     const totalNet = totalEarned - totalSpent;
-    const maxVal = Math.max(1, ...earned, ...spent);
+    const maxVal = Math.max(
+      1,
+      ...buckets.map((b) => b.earned),
+      ...buckets.map((b) => b.spent),
+    );
 
-    return { earned, spent, net, totalEarned, totalSpent, totalNet, maxVal };
-  }, [props.entries, props.year, props.showAll, props.activeTag]);
+    return { buckets, net, totalEarned, totalSpent, totalNet, maxVal };
+  }, [
+    props.entries,
+    props.year,
+    props.month,
+    props.showAll,
+    props.activeTag,
+    props.chartFrequency,
+    monthsShort,
+  ]);
 
   const tagColor = props.activeTag
     ? PALETTE[props.activeTag.color]
@@ -54,11 +161,14 @@ export function MidChart(props: {
   const plotH = svgH - padTop - padBottom;
   const midY = padTop + plotH / 2;
   const halfH = plotH / 2 - 4;
-  const colW = svgW / 12;
-  const barW = Math.min(26, colW * 0.56);
+  const count = Math.max(1, stats.buckets.length);
+  const colW = svgW / count;
+  const barW = Math.max(3, Math.min(28, colW * 0.62));
 
   const isSimple = props.chartVariant === "simple";
-  const lineVals = props.showAll ? stats.net : stats.spent;
+  const lineVals = props.showAll
+    ? stats.net
+    : stats.buckets.map((b) => b.spent);
   const minLine = Math.min(0, ...lineVals);
   const maxLine = Math.max(0, ...lineVals);
   const lineSpan = maxLine - minLine || 1;
@@ -66,7 +176,7 @@ export function MidChart(props: {
     padTop + 6 + ((maxLine - val) / lineSpan) * (plotH - 12);
   const zeroY = yOf(0);
   const linePoints = lineVals
-    .map((v, m) => `${m * colW + colW / 2},${yOf(v)}`)
+    .map((v, i) => `${i * colW + colW / 2},${yOf(v)}`)
     .join(" ");
   const lineColor = props.showAll
     ? stats.totalNet >= 0
@@ -79,8 +189,15 @@ export function MidChart(props: {
       ? stats.maxVal
       : 0;
 
+  const freqPeriodLabel =
+    props.chartFrequency === "week"
+      ? "Weekly"
+      : props.chartFrequency === "year"
+        ? "Yearly"
+        : "Monthly";
+
   return (
-    <section class="chart-sec" aria-label={`Cashflow chart for ${props.year}`}>
+    <section class="chart-sec" aria-label={`${freqPeriodLabel} cashflow chart`}>
       <div class="chart-head">
         {props.showAll ? (
           <div class="chart-legend">
@@ -145,13 +262,7 @@ export function MidChart(props: {
         class="chart-svg"
         viewBox={`0 0 ${svgW} ${svgH}`}
         role="img"
-        aria-label={
-          props.showAll
-            ? isSimple
-              ? `Monthly savings line chart for ${props.year}`
-              : `Monthly earned vs spent chart for ${props.year}`
-            : `Monthly spent chart for ${props.activeTag?.name ?? "tag"} in ${props.year}`
-        }
+        aria-label={`${freqPeriodLabel} ${isSimple ? "savings line" : "cashflow"} chart`}
       >
         {isSimple ? (
           <>
@@ -171,11 +282,10 @@ export function MidChart(props: {
               stroke-linejoin="miter"
               points={linePoints}
             />
-            {monthsShort.map((mName, m) => {
-              const val = lineVals[m];
-              const cx = m * colW + colW / 2;
+            {stats.buckets.map((b, i) => {
+              const val = lineVals[i];
+              const cx = i * colW + colW / 2;
               const cy = yOf(val);
-              const isActive = m === props.month;
               const ptColor = props.showAll
                 ? val > 0
                   ? EARNED_COLOR
@@ -183,45 +293,55 @@ export function MidChart(props: {
                     ? SPENT_COLOR
                     : "var(--muted)"
                 : tagColor;
+              const ptSize =
+                props.chartFrequency === "week"
+                  ? b.active
+                    ? 5
+                    : 4
+                  : b.active
+                    ? 8
+                    : 6;
 
               return (
                 <g
-                  key={m}
-                  class={`chart-col${isActive ? " on" : ""}`}
-                  onClick={() => props.onSelectMonth(m)}
+                  key={b.key}
+                  class={`chart-col${b.active ? " on" : ""}`}
+                  onClick={b.onSelect}
                 >
                   <title>
                     {props.showAll
-                      ? `${mName} ${props.year} — Saved: ${val >= 0 ? "+" : ""}${formatMoney(val, props.currency)} (Earned ${formatMoney(stats.earned[m], props.currency)}, Spent ${formatMoney(stats.spent[m], props.currency)})`
-                      : `${mName} ${props.year} (${props.activeTag?.name ?? "Tag"}): ${formatMoney(val, props.currency)}`}
+                      ? `${b.fullLabel} — Saved: ${val >= 0 ? "+" : ""}${formatMoney(val, props.currency)} (Earned ${formatMoney(b.earned, props.currency)}, Spent ${formatMoney(b.spent, props.currency)})`
+                      : `${b.fullLabel} (${props.activeTag?.name ?? "Tag"}): ${formatMoney(val, props.currency)}`}
                   </title>
                   <rect
-                    x={m * colW + 2}
+                    x={i * colW + 1}
                     y={padTop}
-                    width={colW - 4}
+                    width={Math.max(1, colW - 2)}
                     height={plotH}
-                    fill={isActive ? "var(--hover)" : "transparent"}
+                    fill={b.active ? "var(--hover)" : "transparent"}
                   />
                   <rect
-                    x={cx - (isActive ? 4 : 3)}
-                    y={cy - (isActive ? 4 : 3)}
-                    width={isActive ? 8 : 6}
-                    height={isActive ? 8 : 6}
+                    x={cx - ptSize / 2}
+                    y={cy - ptSize / 2}
+                    width={ptSize}
+                    height={ptSize}
                     fill={ptColor}
                     stroke="var(--surface)"
-                    stroke-width="1.5"
+                    stroke-width="1.2"
                   />
-                  <text
-                    x={cx}
-                    y={svgH - 5}
-                    text-anchor="middle"
-                    fill={isActive ? "var(--text)" : "var(--muted)"}
-                    font-size="10.5"
-                    font-weight={isActive ? "700" : "600"}
-                    font-family="system-ui, -apple-system, sans-serif"
-                  >
-                    {mName}
-                  </text>
+                  {b.label && (
+                    <text
+                      x={cx}
+                      y={svgH - 5}
+                      text-anchor="middle"
+                      fill={b.active ? "var(--text)" : "var(--muted)"}
+                      font-size="10.5"
+                      font-weight={b.active ? "700" : "600"}
+                      font-family="system-ui, -apple-system, sans-serif"
+                    >
+                      {b.label}
+                    </text>
+                  )}
                 </g>
               );
             })}
@@ -236,29 +356,28 @@ export function MidChart(props: {
               stroke="var(--line)"
               stroke-width="1.5"
             />
-            {monthsShort.map((mName, m) => {
-              const eVal = stats.earned[m];
-              const sVal = stats.spent[m];
+            {stats.buckets.map((b, i) => {
               const eH =
-                eVal > 0 ? Math.max(3, (eVal / stats.maxVal) * halfH) : 0;
+                b.earned > 0
+                  ? Math.max(3, (b.earned / stats.maxVal) * halfH)
+                  : 0;
               const sH =
-                sVal > 0 ? Math.max(3, (sVal / stats.maxVal) * halfH) : 0;
-              const x = m * colW + (colW - barW) / 2;
-              const isActive = m === props.month;
+                b.spent > 0 ? Math.max(3, (b.spent / stats.maxVal) * halfH) : 0;
+              const x = i * colW + (colW - barW) / 2;
 
               return (
                 <g
-                  key={m}
-                  class={`chart-col${isActive ? " on" : ""}`}
-                  onClick={() => props.onSelectMonth(m)}
+                  key={b.key}
+                  class={`chart-col${b.active ? " on" : ""}`}
+                  onClick={b.onSelect}
                 >
-                  <title>{`${mName} ${props.year} — Earned: ${formatMoney(eVal, props.currency)}, Spent: ${formatMoney(sVal, props.currency)}`}</title>
+                  <title>{`${b.fullLabel} — Earned: ${formatMoney(b.earned, props.currency)}, Spent: ${formatMoney(b.spent, props.currency)}`}</title>
                   <rect
-                    x={m * colW + 2}
+                    x={i * colW + 1}
                     y={padTop}
-                    width={colW - 4}
+                    width={Math.max(1, colW - 2)}
                     height={plotH}
-                    fill={isActive ? "var(--hover)" : "transparent"}
+                    fill={b.active ? "var(--hover)" : "transparent"}
                   />
                   {eH > 0 ? (
                     <rect
@@ -294,17 +413,19 @@ export function MidChart(props: {
                       fill="var(--cell)"
                     />
                   )}
-                  <text
-                    x={m * colW + colW / 2}
-                    y={svgH - 5}
-                    text-anchor="middle"
-                    fill={isActive ? "var(--text)" : "var(--muted)"}
-                    font-size="10.5"
-                    font-weight={isActive ? "700" : "600"}
-                    font-family="system-ui, -apple-system, sans-serif"
-                  >
-                    {mName}
-                  </text>
+                  {b.label && (
+                    <text
+                      x={i * colW + colW / 2}
+                      y={svgH - 5}
+                      text-anchor="middle"
+                      fill={b.active ? "var(--text)" : "var(--muted)"}
+                      font-size="10.5"
+                      font-weight={b.active ? "700" : "600"}
+                      font-family="system-ui, -apple-system, sans-serif"
+                    >
+                      {b.label}
+                    </text>
+                  )}
                 </g>
               );
             })}
@@ -319,27 +440,25 @@ export function MidChart(props: {
               stroke="var(--line)"
               stroke-width="1.5"
             />
-            {monthsShort.map((mName, m) => {
-              const sVal = stats.spent[m];
+            {stats.buckets.map((b, i) => {
               const fullH = plotH - 6;
               const sH =
-                sVal > 0 ? Math.max(3, (sVal / stats.maxVal) * fullH) : 0;
-              const x = m * colW + (colW - barW) / 2;
-              const isActive = m === props.month;
+                b.spent > 0 ? Math.max(3, (b.spent / stats.maxVal) * fullH) : 0;
+              const x = i * colW + (colW - barW) / 2;
 
               return (
                 <g
-                  key={m}
-                  class={`chart-col${isActive ? " on" : ""}`}
-                  onClick={() => props.onSelectMonth(m)}
+                  key={b.key}
+                  class={`chart-col${b.active ? " on" : ""}`}
+                  onClick={b.onSelect}
                 >
-                  <title>{`${mName} ${props.year} (${props.activeTag?.name ?? "Tag"}): ${formatMoney(sVal, props.currency)}`}</title>
+                  <title>{`${b.fullLabel} (${props.activeTag?.name ?? "Tag"}): ${formatMoney(b.spent, props.currency)}`}</title>
                   <rect
-                    x={m * colW + 2}
+                    x={i * colW + 1}
                     y={padTop}
-                    width={colW - 4}
+                    width={Math.max(1, colW - 2)}
                     height={plotH}
-                    fill={isActive ? "var(--hover)" : "transparent"}
+                    fill={b.active ? "var(--hover)" : "transparent"}
                   />
                   {sH > 0 ? (
                     <rect
@@ -358,17 +477,19 @@ export function MidChart(props: {
                       fill="var(--cell)"
                     />
                   )}
-                  <text
-                    x={m * colW + colW / 2}
-                    y={svgH - 5}
-                    text-anchor="middle"
-                    fill={isActive ? "var(--text)" : "var(--muted)"}
-                    font-size="10.5"
-                    font-weight={isActive ? "700" : "600"}
-                    font-family="system-ui, -apple-system, sans-serif"
-                  >
-                    {mName}
-                  </text>
+                  {b.label && (
+                    <text
+                      x={i * colW + colW / 2}
+                      y={svgH - 5}
+                      text-anchor="middle"
+                      fill={b.active ? "var(--text)" : "var(--muted)"}
+                      font-size="10.5"
+                      font-weight={b.active ? "700" : "600"}
+                      font-family="system-ui, -apple-system, sans-serif"
+                    >
+                      {b.label}
+                    </text>
+                  )}
                 </g>
               );
             })}

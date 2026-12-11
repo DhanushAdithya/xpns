@@ -1,5 +1,6 @@
 export type ThemeName = "system" | "light" | "dark";
 export type ChartVariant = "mid" | "simple";
+export type ChartFrequency = "week" | "month" | "year";
 
 export const CURRENCIES = ["₹", "$", "€", "£", "¥"] as const;
 
@@ -7,6 +8,7 @@ export interface Settings {
   currency: string;
   theme: ThemeName;
   chartVariant: ChartVariant;
+  chartFrequency: ChartFrequency;
   sound: boolean;
   haptics: boolean;
 }
@@ -15,6 +17,7 @@ export const DEFAULT_SETTINGS: Settings = {
   currency: "$",
   theme: "system",
   chartVariant: "mid",
+  chartFrequency: "month",
   sound: true,
   haptics: true,
 };
@@ -36,6 +39,12 @@ export function normalizeSettings(
       raw.chartVariant === "mid" || raw.chartVariant === "simple"
         ? raw.chartVariant
         : DEFAULT_SETTINGS.chartVariant,
+    chartFrequency:
+      raw.chartFrequency === "week" ||
+      raw.chartFrequency === "month" ||
+      raw.chartFrequency === "year"
+        ? raw.chartFrequency
+        : DEFAULT_SETTINGS.chartFrequency,
     sound: typeof raw.sound === "boolean" ? raw.sound : DEFAULT_SETTINGS.sound,
     haptics:
       typeof raw.haptics === "boolean" ? raw.haptics : DEFAULT_SETTINGS.haptics,
