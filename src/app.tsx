@@ -13,7 +13,6 @@ import { useStore } from "./state/store";
 export function App() {
   const ui = useStore();
   const today = todayRef();
-  const activeTag = ui.tags[ui.sel];
 
   return (
     <>
@@ -26,10 +25,10 @@ export function App() {
           <div class="row1-left">
             <TagSelect
               tags={ui.tags}
-              sel={ui.sel}
+              selectedTagIds={ui.selectedTagIds}
               filterMode={ui.filterMode}
-              onSelect={(idx) => ui.setSel(idx)}
-              onSelectAllTags={() => ui.setFilterMode("tags")}
+              onToggleTag={ui.toggleTagFilter}
+              onSelectAllTags={ui.selectAllTags}
               onDelete={ui.deleteTag}
               onEdit={() => ui.setSheet("tags")}
               onNew={() => ui.setSheet("tags")}
@@ -101,14 +100,14 @@ export function App() {
           month={ui.month}
           entries={ui.entries}
           tags={ui.tags}
-          activeTag={activeTag}
+          selectedTagIds={ui.selectedTagIds}
           filterMode={ui.filterMode}
           chartVariant={ui.settings.chartVariant}
           chartFrequency={ui.settings.chartFrequency}
           currency={ui.settings.currency}
           onSelectMonth={ui.setMonth}
           onSelectYear={ui.setYear}
-          onSelectTag={(idx) => ui.setSel(idx)}
+          onSelectTag={ui.selectLegendTag}
         />
 
         <MonthTabs month={ui.month} onSet={ui.setMonth} />
@@ -117,7 +116,7 @@ export function App() {
           year={ui.year}
           month={ui.month}
           tags={ui.tags}
-          activeTag={activeTag}
+          selectedTagIds={ui.selectedTagIds}
           filterMode={ui.filterMode}
           entries={ui.entries}
           currency={ui.settings.currency}

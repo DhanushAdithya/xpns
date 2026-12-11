@@ -27,23 +27,23 @@ export function MidChart(props: {
   month: number;
   entries: Entry[];
   tags: Tag[];
-  activeTag: Tag | undefined;
+  selectedTagIds: number[];
   filterMode: FilterMode;
   chartVariant: ChartVariant;
   chartFrequency: ChartFrequency;
   currency: string;
   onSelectMonth: (m: number) => void;
   onSelectYear: (y: number) => void;
-  onSelectTag: (idx: number) => void;
+  onSelectTag: (id: number) => void;
 }) {
   const monthsShort = useMemo(() => monthNames(), []);
+  const isAll = props.filterMode === "all";
+  const hasTagFilter = !isAll && props.selectedTagIds.length > 0;
 
   const stats = useMemo(() => {
+    const allowed = hasTagFilter ? new Set(props.selectedTagIds) : null;
     const scoped = props.entries.filter(
-      (e) =>
-        props.filterMode !== "tag" ||
-        !props.activeTag ||
-        e.tagId === props.activeTag.id,
+      (e) => !allowed || e.tagIds.some((tid) => allowed.has(tid)),
     );
 
     const buckets: ChartBucket[] = [];
@@ -53,7 +53,14 @@ export function MidChart(props: {
         b.earned += e.amount;
       } else {
         b.spent += e.amount;
-        b.byTag.set(e.tagId, (b.byTag.get(e.tagId) ?? 0) + e.amount);
+        if (e.tagIds.length === 0) {
+          b.byTag.set(null, (b.byTag.get(null) ?? 0) + e.amount);
+        } else {
+          for (const tid of e.tagIds) {
+            if (allowed && !allowed.has(tid)) continue;
+            b.byTag.set(tid, (b.byTag.get(tid) ?? 0) + e.amount);
+          }
+        }
       }
     };
 
@@ -172,45 +179,44 @@ export function MidChart(props: {
     props.entries,
     props.year,
     props.month,
-    props.filterMode,
-    props.activeTag,
+    hasTagFilter,
+    props.selectedTagIds,
     props.chartFrequency,
     monthsShort,
   ]);
 
   const tagSeries = useMemo(() => {
+    const allowed = hasTagFilter ? new Set(props.selectedTagIds) : null;
     const series: {
       id: number | null;
       name: string;
       color: string;
       total: number;
-      tagIndex: number;
     }[] = [];
-    props.tags.forEach((t, idx) => {
+
+    for (const t of props.tags) {
+      if (allowed && !allowed.has(t.id)) continue;
       series.push({
         id: t.id,
         name: t.name,
         color: PALETTE[t.color],
         total: stats.tagTotals.get(t.id) ?? 0,
-        tagIndex: idx,
-      });
-    });
-    const untagged = stats.tagTotals.get(null) ?? 0;
-    if (untagged > 0 || series.length === 0) {
-      series.push({
-        id: null,
-        name: "Untagged",
-        color: "var(--muted)",
-        total: untagged,
-        tagIndex: -1,
       });
     }
-    return series;
-  }, [props.tags, stats.tagTotals]);
 
-  const tagColor = props.activeTag
-    ? PALETTE[props.activeTag.color]
-    : SPENT_COLOR;
+    if (!allowed) {
+      const untagged = stats.tagTotals.get(null) ?? 0;
+      if (untagged > 0 || series.length === 0) {
+        series.push({
+          id: null,
+          name: "Untagged",
+          color: "var(--muted)",
+          total: untagged,
+        });
+      }
+    }
+    return series;
+  }, [props.tags, props.selectedTagIds, hasTagFilter, stats.tagTotals]);
 
   const svgW = 688;
   const svgH = 164;
@@ -224,12 +230,9 @@ export function MidChart(props: {
   const barW = Math.max(3, Math.min(28, colW * 0.62));
 
   const isSimple = props.chartVariant === "simple";
-  const isAll = props.filterMode === "all";
-  const isAllTags = props.filterMode === "tags";
 
-  const lineVals = isAll ? stats.net : stats.buckets.map((b) => b.spent);
   const maxTagSeriesVal = useMemo(() => {
-    if (!isAllTags) return 1;
+    if (isAll) return 1;
     let m = 1;
     for (const b of stats.buckets) {
       for (const s of tagSeries) {
@@ -238,10 +241,11 @@ export function MidChart(props: {
       }
     }
     return m;
-  }, [isAllTags, stats.buckets, tagSeries]);
+  }, [isAll, stats.buckets, tagSeries]);
 
-  const minLine = isAllTags ? 0 : Math.min(0, ...lineVals);
-  const maxLine = isAllTags ? maxTagSeriesVal : Math.max(0, ...lineVals);
+  const lineVals = isAll ? stats.net : stats.buckets.map((b) => b.spent);
+  const minLine = isAll ? Math.min(0, ...lineVals) : 0;
+  const maxLine = isAll ? Math.max(0, ...lineVals) : maxTagSeriesVal;
   const lineSpan = maxLine - minLine || 1;
   const yOf = (val: number) =>
     padTop + 6 + ((maxLine - val) / lineSpan) * (plotH - 12);
@@ -249,22 +253,19 @@ export function MidChart(props: {
   const linePoints = lineVals
     .map((v, i) => `${i * colW + colW / 2},${yOf(v)}`)
     .join(" ");
-  const lineColor = isAll
-    ? stats.totalNet >= 0
-      ? EARNED_COLOR
-      : SPENT_COLOR
-    : tagColor;
-  const peakDisplay = isSimple
-    ? isAllTags
-      ? maxTagSeriesVal > 1
-        ? maxTagSeriesVal
-        : 0
-      : lineVals.reduce(
+  const allLineColor = stats.totalNet >= 0 ? EARNED_COLOR : SPENT_COLOR;
+
+  const peakDisplay = isAll
+    ? isSimple
+      ? lineVals.reduce(
           (best, v) => (Math.abs(v) > Math.abs(best) ? v : best),
           0,
         )
-    : stats.maxVal > 1
-      ? stats.maxVal
+      : stats.maxVal > 1
+        ? stats.maxVal
+        : 0
+    : maxTagSeriesVal > 1
+      ? maxTagSeriesVal
       : 0;
 
   const freqPeriodLabel =
@@ -281,7 +282,7 @@ export function MidChart(props: {
           <div class="chart-legend">
             {isSimple ? (
               <span class="chart-legend-item">
-                <span class="dot" style={{ background: lineColor }} />
+                <span class="dot" style={{ background: allLineColor }} />
                 <span class="chart-legend-label">Saved</span>
                 <b
                   class={`chart-legend-val${stats.totalNet >= 0 ? " pos" : " neg"}`}
@@ -318,16 +319,16 @@ export function MidChart(props: {
               </>
             )}
           </div>
-        ) : isAllTags ? (
+        ) : (
           <div class="chart-legend">
             {tagSeries.map((s) =>
-              s.tagIndex >= 0 ? (
+              s.id !== null ? (
                 <button
                   key={String(s.id)}
                   type="button"
                   class="chart-legend-item chart-legend-btn"
-                  onClick={() => props.onSelectTag(s.tagIndex)}
-                  title={`Filter by ${s.name}`}
+                  onClick={() => props.onSelectTag(s.id!)}
+                  title={`Focus ${s.name}`}
                 >
                   <span class="dot" style={{ background: s.color }} />
                   <span class="chart-legend-label">{s.name}</span>
@@ -345,18 +346,6 @@ export function MidChart(props: {
                 </span>
               ),
             )}
-          </div>
-        ) : (
-          <div class="chart-legend">
-            <span class="chart-legend-item">
-              <span class="dot" style={{ background: tagColor }} />
-              <span class="chart-legend-label">
-                {props.activeTag?.name ?? "Tag"} spent
-              </span>
-              <b class="chart-legend-val">
-                {formatMoney(stats.totalSpent, props.currency)}
-              </b>
-            </span>
           </div>
         )}
         <span class="chart-peak">
@@ -381,7 +370,15 @@ export function MidChart(props: {
               stroke-width="1.5"
               stroke-dasharray={minLine < 0 && maxLine > 0 ? "4 3" : undefined}
             />
-            {isAllTags ? (
+            {isAll ? (
+              <polyline
+                fill="none"
+                stroke={allLineColor}
+                stroke-width="2"
+                stroke-linejoin="miter"
+                points={linePoints}
+              />
+            ) : (
               tagSeries.map((s) => {
                 const pts = stats.buckets
                   .map(
@@ -400,26 +397,13 @@ export function MidChart(props: {
                   />
                 );
               })
-            ) : (
-              <polyline
-                fill="none"
-                stroke={lineColor}
-                stroke-width="2"
-                stroke-linejoin="miter"
-                points={linePoints}
-              />
             )}
             {stats.buckets.map((b, i) => {
               const val = lineVals[i];
               const cx = i * colW + colW / 2;
               const cy = yOf(val);
-              const ptColor = isAll
-                ? val > 0
-                  ? EARNED_COLOR
-                  : val < 0
-                    ? SPENT_COLOR
-                    : "var(--muted)"
-                : tagColor;
+              const ptColor =
+                val > 0 ? EARNED_COLOR : val < 0 ? SPENT_COLOR : "var(--muted)";
               const ptSize =
                 props.chartFrequency === "week"
                   ? b.active
@@ -429,15 +413,15 @@ export function MidChart(props: {
                     ? 8
                     : 6;
 
-              const tagTooltip = isAllTags
+              const tagTooltip = !isAll
                 ? tagSeries
-                    .map(
-                      (s) =>
-                        `${s.name}: ${formatMoney(b.byTag.get(s.id) ?? 0, props.currency)}`,
-                    )
-                    .filter(
-                      (_, idx) => (b.byTag.get(tagSeries[idx].id) ?? 0) > 0,
-                    )
+                    .map((s) => {
+                      const amt = b.byTag.get(s.id) ?? 0;
+                      return amt > 0
+                        ? `${s.name}: ${formatMoney(amt, props.currency)}`
+                        : null;
+                    })
+                    .filter(Boolean)
                     .join(", ")
                 : "";
 
@@ -450,9 +434,7 @@ export function MidChart(props: {
                   <title>
                     {isAll
                       ? `${b.fullLabel} — Saved: ${val >= 0 ? "+" : ""}${formatMoney(val, props.currency)} (Earned ${formatMoney(b.earned, props.currency)}, Spent ${formatMoney(b.spent, props.currency)})`
-                      : isAllTags
-                        ? `${b.fullLabel} — ${tagTooltip || "No spend"}`
-                        : `${b.fullLabel} (${props.activeTag?.name ?? "Tag"}): ${formatMoney(val, props.currency)}`}
+                      : `${b.fullLabel} — ${tagTooltip || "No spend"}`}
                   </title>
                   <rect
                     x={i * colW + 1}
@@ -461,7 +443,17 @@ export function MidChart(props: {
                     height={plotH}
                     fill={b.active ? "var(--hover)" : "transparent"}
                   />
-                  {isAllTags ? (
+                  {isAll ? (
+                    <rect
+                      x={cx - ptSize / 2}
+                      y={cy - ptSize / 2}
+                      width={ptSize}
+                      height={ptSize}
+                      fill={ptColor}
+                      stroke="var(--surface)"
+                      stroke-width="1.2"
+                    />
+                  ) : (
                     tagSeries.map((s) => {
                       const tv = b.byTag.get(s.id) ?? 0;
                       if (tv <= 0) return null;
@@ -478,16 +470,6 @@ export function MidChart(props: {
                         />
                       );
                     })
-                  ) : (
-                    <rect
-                      x={cx - ptSize / 2}
-                      y={cy - ptSize / 2}
-                      width={ptSize}
-                      height={ptSize}
-                      fill={ptColor}
-                      stroke="var(--surface)"
-                      stroke-width="1.2"
-                    />
                   )}
                   {b.label && (
                     <text
@@ -590,7 +572,7 @@ export function MidChart(props: {
               );
             })}
           </>
-        ) : isAllTags ? (
+        ) : (
           <>
             <line
               x1="0"
@@ -602,31 +584,29 @@ export function MidChart(props: {
             />
             {stats.buckets.map((b, i) => {
               const fullH = plotH - 6;
-              const x = i * colW + (colW - barW) / 2;
-              const totalBarH =
-                b.spent > 0 ? Math.max(3, (b.spent / stats.maxVal) * fullH) : 0;
+              const activeTags = tagSeries
+                .map((s) => ({
+                  key: String(s.id),
+                  amt: b.byTag.get(s.id) ?? 0,
+                  color: s.color,
+                }))
+                .filter((s) => s.amt > 0)
+                .sort((a, c) => c.amt - a.amt);
 
-              let curY = padTop + plotH;
-              const segs: {
-                key: string;
-                y: number;
-                h: number;
-                color: string;
-              }[] = [];
-              if (totalBarH > 0) {
-                for (const s of tagSeries) {
-                  const amt = b.byTag.get(s.id) ?? 0;
-                  if (amt <= 0) continue;
-                  const h = (amt / b.spent) * totalBarH;
-                  curY -= h;
-                  segs.push({
-                    key: String(s.id),
-                    y: curY,
-                    h,
-                    color: s.color,
-                  });
-                }
-              }
+              const n = activeTags.length;
+              const segW =
+                n <= 1
+                  ? barW
+                  : Math.max(
+                      2.5,
+                      Math.min(
+                        barW * 0.78,
+                        (colW * 0.84) / (1 + (n - 1) * 0.62),
+                      ),
+                    );
+              const step = segW * 0.62;
+              const groupW = n <= 1 ? barW : segW + (n - 1) * step;
+              const startX = i * colW + (colW - groupW) / 2;
 
               const tipParts = tagSeries
                 .map((s) => {
@@ -653,84 +633,28 @@ export function MidChart(props: {
                     height={plotH}
                     fill={b.active ? "var(--hover)" : "transparent"}
                   />
-                  {segs.length > 0 ? (
-                    segs.map((seg) => (
-                      <rect
-                        key={seg.key}
-                        x={x}
-                        y={seg.y}
-                        width={barW}
-                        height={Math.max(1, seg.h)}
-                        fill={seg.color}
-                      />
-                    ))
+                  {n > 0 ? (
+                    activeTags.map((seg, k) => {
+                      const h = Math.max(
+                        3,
+                        (seg.amt / maxTagSeriesVal) * fullH,
+                      );
+                      return (
+                        <rect
+                          key={seg.key}
+                          x={startX + k * step}
+                          y={padTop + plotH - h}
+                          width={segW}
+                          height={h}
+                          fill={seg.color}
+                          stroke={n > 1 ? "var(--surface)" : undefined}
+                          stroke-width={n > 1 ? "1" : undefined}
+                        />
+                      );
+                    })
                   ) : (
                     <rect
-                      x={x}
-                      y={padTop + plotH - 2}
-                      width={barW}
-                      height={2}
-                      fill="var(--cell)"
-                    />
-                  )}
-                  {b.label && (
-                    <text
-                      x={i * colW + colW / 2}
-                      y={svgH - 5}
-                      text-anchor="middle"
-                      fill={b.active ? "var(--text)" : "var(--muted)"}
-                      font-size="10.5"
-                      font-weight={b.active ? "700" : "600"}
-                      font-family="system-ui, -apple-system, sans-serif"
-                    >
-                      {b.label}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
-          </>
-        ) : (
-          <>
-            <line
-              x1="0"
-              y1={padTop + plotH}
-              x2={svgW}
-              y2={padTop + plotH}
-              stroke="var(--line)"
-              stroke-width="1.5"
-            />
-            {stats.buckets.map((b, i) => {
-              const fullH = plotH - 6;
-              const sH =
-                b.spent > 0 ? Math.max(3, (b.spent / stats.maxVal) * fullH) : 0;
-              const x = i * colW + (colW - barW) / 2;
-
-              return (
-                <g
-                  key={b.key}
-                  class={`chart-col${b.active ? " on" : ""}`}
-                  onClick={b.onSelect}
-                >
-                  <title>{`${b.fullLabel} (${props.activeTag?.name ?? "Tag"}): ${formatMoney(b.spent, props.currency)}`}</title>
-                  <rect
-                    x={i * colW + 1}
-                    y={padTop}
-                    width={Math.max(1, colW - 2)}
-                    height={plotH}
-                    fill={b.active ? "var(--hover)" : "transparent"}
-                  />
-                  {sH > 0 ? (
-                    <rect
-                      x={x}
-                      y={padTop + plotH - sH}
-                      width={barW}
-                      height={sH}
-                      fill={tagColor}
-                    />
-                  ) : (
-                    <rect
-                      x={x}
+                      x={i * colW + (colW - barW) / 2}
                       y={padTop + plotH - 2}
                       width={barW}
                       height={2}

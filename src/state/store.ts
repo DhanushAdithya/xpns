@@ -23,13 +23,13 @@ export interface Entry {
   kind: EntryKind;
   amount: number;
   label: string;
-  tagId: number | null;
+  tagIds: number[];
   date: string;
   createdAt: number;
 }
 
 export type SheetKind = "settings" | "tags" | null;
-export type FilterMode = "all" | "tags" | "tag";
+export type FilterMode = "all" | "tags";
 
 export interface ToastAction {
   label: string;
@@ -57,7 +57,7 @@ let entriesState: Entry[] = [];
 let settingsState: Settings = { ...DEFAULT_SETTINGS };
 let yearState = todayRef().y;
 let monthState = todayRef().m;
-let selState = 0;
+let selectedTagIdsState: number[] = [];
 let filterModeState: FilterMode = "all";
 let sheetState: SheetKind = null;
 let toastState: ToastData | null = null;
@@ -136,12 +136,39 @@ function normalizeTags(raw: unknown): Tag[] {
   return out;
 }
 
+function normalizeTagIds(
+  rawTagIds: unknown,
+  legacyTagId: unknown,
+  validTagIds: Set<number>,
+): number[] {
+  const out: number[] = [];
+  const seen = new Set<number>();
+  if (Array.isArray(rawTagIds)) {
+    for (const rawId of rawTagIds) {
+      const id = Number(rawId);
+      if (Number.isInteger(id) && validTagIds.has(id) && !seen.has(id)) {
+        seen.add(id);
+        out.push(id);
+      }
+    }
+    return out;
+  }
+  if (
+    typeof legacyTagId === "number" &&
+    Number.isInteger(legacyTagId) &&
+    validTagIds.has(legacyTagId)
+  ) {
+    return [legacyTagId];
+  }
+  return [];
+}
+
 function normalizeEntries(raw: unknown, validTagIds: Set<number>): Entry[] {
   if (!Array.isArray(raw)) return [];
   const out: Entry[] = [];
   for (const item of raw) {
     if (!item || typeof item !== "object") continue;
-    const obj = item as Partial<Entry>;
+    const obj = item as Partial<Entry> & { tagId?: unknown };
     const kind: EntryKind = obj.kind === "income" ? "income" : "expense";
     const amount = Number(obj.amount);
     if (!Number.isFinite(amount) || amount <= 0) continue;
@@ -153,12 +180,7 @@ function normalizeEntries(raw: unknown, validTagIds: Set<number>): Entry[] {
         : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
     const label =
       typeof obj.label === "string" ? obj.label.trim().slice(0, 120) : "";
-    const tagId =
-      typeof obj.tagId === "number" &&
-      Number.isInteger(obj.tagId) &&
-      validTagIds.has(obj.tagId)
-        ? obj.tagId
-        : null;
+    const tagIds = normalizeTagIds(obj.tagIds, obj.tagId, validTagIds);
     const createdAt =
       typeof obj.createdAt === "number" && Number.isFinite(obj.createdAt)
         ? obj.createdAt
@@ -168,7 +190,7 @@ function normalizeEntries(raw: unknown, validTagIds: Set<number>): Entry[] {
       kind,
       amount: Math.round(amount * 100) / 100,
       label,
-      tagId,
+      tagIds,
       date,
       createdAt,
     });
@@ -298,26 +320,39 @@ export const storeActions = {
     monthState = t.m;
     notify();
   },
-  setSel(idx: number): void {
-    if (tagsState.length === 0) {
-      selState = 0;
-      filterModeState = "all";
+  toggleTagFilter(id: number): void {
+    if (!tagsState.some((t) => t.id === id)) return;
+    if (filterModeState === "all") {
+      selectedTagIdsState = [id];
+      filterModeState = "tags";
+    } else if (selectedTagIdsState.includes(id)) {
+      selectedTagIdsState = selectedTagIdsState.filter((tid) => tid !== id);
     } else {
-      selState = Math.max(0, Math.min(tagsState.length - 1, idx));
-      filterModeState = "tag";
+      selectedTagIdsState = [...selectedTagIdsState, id];
     }
+    notify();
+  },
+  selectLegendTag(id: number): void {
+    if (!tagsState.some((t) => t.id === id)) return;
+    if (
+      filterModeState === "tags" &&
+      selectedTagIdsState.length === 1 &&
+      selectedTagIdsState[0] === id
+    ) {
+      selectedTagIdsState = [];
+    } else {
+      selectedTagIdsState = [id];
+      filterModeState = "tags";
+    }
+    notify();
+  },
+  selectAllTags(): void {
+    selectedTagIdsState = [];
+    filterModeState = "tags";
     notify();
   },
   toggleAll(): void {
     filterModeState = filterModeState === "all" ? "tags" : "all";
-    notify();
-  },
-  setFilterMode(mode: FilterMode): void {
-    if (mode === "tag" && tagsState.length === 0) {
-      filterModeState = "tags";
-    } else {
-      filterModeState = mode;
-    }
     notify();
   },
   setSheet(s: SheetKind): void {
@@ -338,21 +373,23 @@ export const storeActions = {
     amount: number,
     date: string,
     label: string,
-    tagId: number | null,
+    tagIds: number[],
   ): Entry | null {
     const rounded = Math.round(amount * 100) / 100;
     if (!Number.isFinite(rounded) || rounded <= 0) return null;
     if (!parseDateKey(date)) return null;
 
-    const validTagId =
-      tagId !== null && tagsState.some((t) => t.id === tagId) ? tagId : null;
+    const validSet = new Set(tagsState.map((t) => t.id));
+    const cleanTagIds = Array.from(
+      new Set(tagIds.filter((id) => validSet.has(id))),
+    );
 
     const item: Entry = {
       id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
       kind,
       amount: rounded,
       label: label.trim().slice(0, 120),
-      tagId: validTagId,
+      tagIds: cleanTagIds,
       date,
       createdAt: Date.now(),
     };
@@ -364,8 +401,11 @@ export const storeActions = {
   },
   updateEntry(
     id: string,
-    patch: Partial<Pick<Entry, "kind" | "amount" | "date" | "label" | "tagId">>,
+    patch: Partial<
+      Pick<Entry, "kind" | "amount" | "date" | "label" | "tagIds">
+    >,
   ): void {
+    const validSet = new Set(tagsState.map((t) => t.id));
     entriesState = entriesState.map((entry) => {
       if (entry.id !== id) return entry;
       const nextKind: EntryKind =
@@ -383,20 +423,17 @@ export const storeActions = {
         patch.label !== undefined
           ? patch.label.trim().slice(0, 120)
           : entry.label;
-      let nextTagId = entry.tagId;
-      if (patch.tagId !== undefined) {
-        nextTagId =
-          patch.tagId !== null && tagsState.some((t) => t.id === patch.tagId)
-            ? patch.tagId
-            : null;
-      }
+      const nextTagIds =
+        patch.tagIds !== undefined
+          ? Array.from(new Set(patch.tagIds.filter((tid) => validSet.has(tid))))
+          : entry.tagIds;
       return {
         ...entry,
         kind: nextKind,
         amount: nextAmount,
         date: nextDate,
         label: nextLabel,
-        tagId: nextTagId,
+        tagIds: nextTagIds,
       };
     });
     triggerFeedback(settingsState, "on");
@@ -431,7 +468,6 @@ export const storeActions = {
       color: ((color % PALETTE.length) + PALETTE.length) % PALETTE.length,
     };
     tagsState = [...tagsState, tag];
-    selState = tagsState.length - 1;
     triggerFeedback(settingsState, "on");
     persistAll();
     notify();
@@ -459,16 +495,12 @@ export const storeActions = {
     const prevEntries = entriesState;
 
     tagsState = tagsState.filter((t) => t.id !== id);
+    selectedTagIdsState = selectedTagIdsState.filter((tid) => tid !== id);
     entriesState = entriesState.map((e) =>
-      e.tagId === id ? { ...e, tagId: null } : e,
+      e.tagIds.includes(id)
+        ? { ...e, tagIds: e.tagIds.filter((tid) => tid !== id) }
+        : e,
     );
-
-    if (tagsState.length === 0) {
-      selState = 0;
-      if (filterModeState === "tag") filterModeState = "tags";
-    } else if (selState >= tagsState.length) {
-      selState = Math.max(0, tagsState.length - 1);
-    }
 
     triggerFeedback(settingsState, "off");
     persistAll();
@@ -496,15 +528,10 @@ export const storeActions = {
     ) {
       return;
     }
-    const activeId = tagsState[selState]?.id;
     const next = [...tagsState];
     const [moved] = next.splice(from, 1);
     next.splice(to, 0, moved);
     tagsState = next;
-    if (activeId !== undefined) {
-      const nextIdx = tagsState.findIndex((t) => t.id === activeId);
-      if (nextIdx >= 0) selState = nextIdx;
-    }
     persistAll();
     notify();
   },
@@ -529,11 +556,14 @@ export const storeActions = {
       b.date.localeCompare(a.date),
     );
     for (const e of sorted) {
-      const tagName =
-        e.tagId !== null ? (tagMap.get(e.tagId) ?? "").replace(/"/g, '""') : "";
+      const tagNames = e.tagIds
+        .map((tid) => tagMap.get(tid))
+        .filter((n): n is string => Boolean(n))
+        .join("; ")
+        .replace(/"/g, '""');
       const label = e.label.replace(/"/g, '""');
       rows.push(
-        `${e.date},${e.kind},"${tagName}",${e.amount.toFixed(2)},"${label}"`,
+        `${e.date},${e.kind},"${tagNames}",${e.amount.toFixed(2)},"${label}"`,
       );
     }
     return rows.join("\n");
@@ -555,7 +585,7 @@ export const storeActions = {
       tagsState = tags;
       entriesState = entries;
       settingsState = sets;
-      selState = 0;
+      selectedTagIdsState = [];
       filterModeState = "all";
       applyTheme(settingsState.theme);
       persistAll();
@@ -571,7 +601,7 @@ export const storeActions = {
     tagsState = [];
     entriesState = [];
     settingsState = { ...DEFAULT_SETTINGS };
-    selState = 0;
+    selectedTagIdsState = [];
     filterModeState = "all";
     sheetState = null;
     applyTheme(settingsState.theme);
@@ -609,7 +639,7 @@ export function useStore() {
     settings: settingsState,
     year: yearState,
     month: monthState,
-    sel: selState,
+    selectedTagIds: selectedTagIdsState,
     filterMode: filterModeState,
     sheet: sheetState,
     toast: toastState,

@@ -5,11 +5,88 @@ import { EARNED_COLOR, PALETTE, SPENT_COLOR } from "../state/palette";
 import type { Entry, EntryKind, FilterMode, Tag } from "../state/store";
 import { formatMoney, monthNames, monthTitle } from "../ui/i18n";
 
+function TagMultiDropdown(props: {
+  tags: Tag[];
+  selectedIds: number[];
+  onChange: (nextIds: number[]) => void;
+}) {
+  const selectedSet = new Set(props.selectedIds);
+  const selectedTags = props.tags.filter((t) => selectedSet.has(t.id));
+
+  const toggleId = (id: number) => {
+    if (selectedSet.has(id)) {
+      props.onChange(props.selectedIds.filter((tid) => tid !== id));
+    } else {
+      props.onChange([...props.selectedIds, id]);
+    }
+  };
+
+  return (
+    <Dropdown
+      menuClass="xp-tag-menu"
+      label={
+        selectedTags.length === 0 ? (
+          <>
+            <span class="dot dot-muted" />
+            <span class="dd-cur">None</span>
+          </>
+        ) : (
+          <>
+            <span class="dd-dots">
+              {selectedTags.slice(0, 3).map((t) => (
+                <span
+                  key={t.id}
+                  class="dot"
+                  style={{ background: PALETTE[t.color] }}
+                />
+              ))}
+            </span>
+            <span class="dd-cur">
+              {selectedTags.length === 1
+                ? selectedTags[0].name
+                : `${selectedTags.length} tags`}
+            </span>
+          </>
+        )
+      }
+    >
+      <button
+        type="button"
+        class={`dd-item${selectedTags.length === 0 ? " on" : ""}`}
+        onClick={() => props.onChange([])}
+      >
+        <span class="dot dot-muted" />
+        <span class="dd-name">None</span>
+        {selectedTags.length === 0 && <span class="dd-check">✓</span>}
+      </button>
+      {props.tags.map((t) => {
+        const checked = selectedSet.has(t.id);
+        return (
+          <button
+            key={t.id}
+            type="button"
+            class={`dd-item${checked ? " on" : ""}`}
+            data-keep-open="true"
+            aria-pressed={checked}
+            onClick={() => toggleId(t.id)}
+          >
+            <span class={`dd-chk-box${checked ? " on" : ""}`}>
+              {checked && "✓"}
+            </span>
+            <span class="dot" style={{ background: PALETTE[t.color] }} />
+            <span class="dd-name">{t.name}</span>
+          </button>
+        );
+      })}
+    </Dropdown>
+  );
+}
+
 export function EntryList(props: {
   year: number;
   month: number;
   tags: Tag[];
-  activeTag: Tag | undefined;
+  selectedTagIds: number[];
   filterMode: FilterMode;
   entries: Entry[];
   currency: string;
@@ -20,11 +97,13 @@ export function EntryList(props: {
     amount: number,
     date: string,
     label: string,
-    tagId: number | null,
+    tagIds: number[],
   ) => void;
   onUpdateEntry: (
     id: string,
-    patch: Partial<Pick<Entry, "kind" | "amount" | "date" | "label" | "tagId">>,
+    patch: Partial<
+      Pick<Entry, "kind" | "amount" | "date" | "label" | "tagIds">
+    >,
   ) => void;
   onDeleteEntry: (id: string) => void;
   onSelectYearMonth: (y: number, m: number) => void;
@@ -42,23 +121,23 @@ export function EntryList(props: {
     defaultDateForView(props.year, props.month),
   );
   const [labelInput, setLabelInput] = useState("");
-  const [tagInput, setTagInput] = useState<string>("");
+  const [tagIdsInput, setTagIdsInput] = useState<number[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editKind, setEditKind] = useState<EntryKind>("expense");
   const [editAmount, setEditAmount] = useState("");
   const [editDate, setEditDate] = useState("");
   const [editLabel, setEditLabel] = useState("");
-  const [editTag, setEditTag] = useState<string>("");
+  const [editTagIds, setEditTagIds] = useState<number[]>([]);
 
   useEffect(() => {
     setDateInput(defaultDateForView(props.year, props.month));
   }, [props.year, props.month]);
 
   useEffect(() => {
-    if (tagInput !== "" && !props.tags.some((t) => String(t.id) === tagInput)) {
-      setTagInput("");
-    }
-  }, [props.tags, tagInput]);
+    const valid = new Set(props.tags.map((t) => t.id));
+    setTagIdsInput((prev) => prev.filter((id) => valid.has(id)));
+    setEditTagIds((prev) => prev.filter((id) => valid.has(id)));
+  }, [props.tags]);
 
   const tagMap = useMemo(
     () => new Map(props.tags.map((t) => [t.id, t])),
@@ -69,11 +148,14 @@ export function EntryList(props: {
 
   const monthEntries = useMemo(() => {
     const prefix = `${props.year}-${String(props.month + 1).padStart(2, "0")}-`;
+    const hasFilter =
+      props.filterMode === "tags" && props.selectedTagIds.length > 0;
+    const allowed = hasFilter ? new Set(props.selectedTagIds) : null;
     return props.entries
       .filter((e) => {
         if (!e.date.startsWith(prefix)) return false;
-        if (props.filterMode === "tag" && props.activeTag) {
-          return e.tagId === props.activeTag.id;
+        if (allowed) {
+          return e.tagIds.some((tid) => allowed.has(tid));
         }
         return true;
       })
@@ -86,7 +168,7 @@ export function EntryList(props: {
     props.year,
     props.month,
     props.filterMode,
-    props.activeTag,
+    props.selectedTagIds,
   ]);
 
   const totals = useMemo(() => {
@@ -123,15 +205,14 @@ export function EntryList(props: {
     e.preventDefault();
     const val = parseFloat(amountInput);
     if (!Number.isFinite(val) || val <= 0) return;
-    const tagId = tagInput === "" ? null : Number(tagInput);
-    props.onAddEntry(kind, val, dateInput, labelInput, tagId);
+    props.onAddEntry(kind, val, dateInput, labelInput, tagIdsInput);
     const parsed = parseDateKey(dateInput);
     if (parsed && (parsed.y !== props.year || parsed.m !== props.month)) {
       props.onSelectYearMonth(parsed.y, parsed.m);
     }
     setAmountInput("");
     setLabelInput("");
-    setTagInput("");
+    setTagIdsInput([]);
     setFormOpen(false);
   };
 
@@ -141,20 +222,19 @@ export function EntryList(props: {
     setEditAmount(String(item.amount));
     setEditDate(item.date);
     setEditLabel(item.label);
-    setEditTag(item.tagId !== null ? String(item.tagId) : "");
+    setEditTagIds(item.tagIds);
   };
 
   const saveEdit = (e: Event, id: string) => {
     e.preventDefault();
     const val = parseFloat(editAmount);
     if (!Number.isFinite(val) || val <= 0) return;
-    const tagId = editTag === "" ? null : Number(editTag);
     props.onUpdateEntry(id, {
       kind: editKind,
       amount: val,
       date: editDate,
       label: editLabel,
-      tagId,
+      tagIds: editTagIds,
     });
     const parsed = parseDateKey(editDate);
     if (parsed && (parsed.y !== props.year || parsed.m !== props.month)) {
@@ -175,7 +255,7 @@ export function EntryList(props: {
       <div class="mg-head">
         <h2 class="mg-title">{monthTitle(props.year, props.month)}</h2>
         <div class="mg-summary">
-          {props.filterMode === "tag" ? (
+          {props.filterMode === "tags" && props.selectedTagIds.length > 0 ? (
             <span class="mg-sum-spent">
               {formatMoney(totals.spent, props.currency)}
             </span>
@@ -309,55 +389,11 @@ export function EntryList(props: {
                 setLabelInput((e.target as HTMLInputElement).value)
               }
             />
-            <Dropdown
-              menuClass="xp-tag-menu"
-              label={(() => {
-                const selectedTag =
-                  tagInput !== "" ? tagMap.get(Number(tagInput)) : undefined;
-                return selectedTag ? (
-                  <>
-                    <span
-                      class="dot"
-                      style={{ background: PALETTE[selectedTag.color] }}
-                    />
-                    <span class="dd-cur">{selectedTag.name}</span>
-                  </>
-                ) : (
-                  <>
-                    <span class="dot dot-muted" />
-                    <span class="dd-cur">None</span>
-                  </>
-                );
-              })()}
-            >
-              <button
-                type="button"
-                class={`dd-item${tagInput === "" ? " on" : ""}`}
-                onClick={() => setTagInput("")}
-              >
-                <span class="dot dot-muted" />
-                <span class="dd-name">None</span>
-                {tagInput === "" && <span class="dd-check">✓</span>}
-              </button>
-              {props.tags.map((t) => {
-                const isSelected = tagInput === String(t.id);
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    class={`dd-item${isSelected ? " on" : ""}`}
-                    onClick={() => setTagInput(String(t.id))}
-                  >
-                    <span
-                      class="dot"
-                      style={{ background: PALETTE[t.color] }}
-                    />
-                    <span class="dd-name">{t.name}</span>
-                    {isSelected && <span class="dd-check">✓</span>}
-                  </button>
-                );
-              })}
-            </Dropdown>
+            <TagMultiDropdown
+              tags={props.tags}
+              selectedIds={tagIdsInput}
+              onChange={setTagIdsInput}
+            />
             <button
               type="submit"
               class="sh-btn-add xp-add-btn"
@@ -372,8 +408,8 @@ export function EntryList(props: {
       {groupedByDate.length === 0 ? (
         <div class="xp-empty">
           No entries in {monthsShort[props.month]} {props.year}
-          {props.filterMode === "tag" && props.activeTag
-            ? ` for ${props.activeTag.name}`
+          {props.filterMode === "tags" && props.selectedTagIds.length > 0
+            ? " for selected tags"
             : ""}
           .
         </div>
@@ -399,10 +435,11 @@ export function EntryList(props: {
               </div>
               <div class="xp-list">
                 {grp.items.map((item) => {
-                  const tag =
-                    item.tagId !== null ? tagMap.get(item.tagId) : undefined;
-                  const dotColor = tag
-                    ? PALETTE[tag.color]
+                  const itemTags = item.tagIds
+                    .map((tid) => tagMap.get(tid))
+                    .filter((t): t is Tag => Boolean(t));
+                  const dotColor = itemTags[0]
+                    ? PALETTE[itemTags[0].color]
                     : item.kind === "income"
                       ? EARNED_COLOR
                       : SPENT_COLOR;
@@ -477,63 +514,11 @@ export function EntryList(props: {
                               setEditLabel((e.target as HTMLInputElement).value)
                             }
                           />
-                          <Dropdown
-                            menuClass="xp-tag-menu"
-                            label={(() => {
-                              const selectedTag =
-                                editTag !== ""
-                                  ? tagMap.get(Number(editTag))
-                                  : undefined;
-                              return selectedTag ? (
-                                <>
-                                  <span
-                                    class="dot"
-                                    style={{
-                                      background: PALETTE[selectedTag.color],
-                                    }}
-                                  />
-                                  <span class="dd-cur">{selectedTag.name}</span>
-                                </>
-                              ) : (
-                                <>
-                                  <span class="dot dot-muted" />
-                                  <span class="dd-cur">None</span>
-                                </>
-                              );
-                            })()}
-                          >
-                            <button
-                              type="button"
-                              class={`dd-item${editTag === "" ? " on" : ""}`}
-                              onClick={() => setEditTag("")}
-                            >
-                              <span class="dot dot-muted" />
-                              <span class="dd-name">None</span>
-                              {editTag === "" && (
-                                <span class="dd-check">✓</span>
-                              )}
-                            </button>
-                            {props.tags.map((t) => {
-                              const isSelected = editTag === String(t.id);
-                              return (
-                                <button
-                                  key={t.id}
-                                  type="button"
-                                  class={`dd-item${isSelected ? " on" : ""}`}
-                                  onClick={() => setEditTag(String(t.id))}
-                                >
-                                  <span
-                                    class="dot"
-                                    style={{ background: PALETTE[t.color] }}
-                                  />
-                                  <span class="dd-name">{t.name}</span>
-                                  {isSelected && (
-                                    <span class="dd-check">✓</span>
-                                  )}
-                                </button>
-                              );
-                            })}
-                          </Dropdown>
+                          <TagMultiDropdown
+                            tags={props.tags}
+                            selectedIds={editTagIds}
+                            onChange={setEditTagIds}
+                          />
                           <button
                             type="submit"
                             class="sh-btn-add xp-add-btn"
@@ -571,10 +556,22 @@ export function EntryList(props: {
                       >
                         <span class="xp-row-note">
                           {item.label ||
-                            tag?.name ||
+                            itemTags.map((t) => t.name).join(", ") ||
                             (item.kind === "income" ? "Earned" : "Spent")}
                         </span>
-                        {tag && <span class="xp-row-tag">{tag.name}</span>}
+                        {itemTags.length > 0 && (
+                          <span class="xp-row-tags">
+                            {itemTags.map((t) => (
+                              <span key={t.id} class="xp-row-tag">
+                                <span
+                                  class="dot xp-tag-dot"
+                                  style={{ background: PALETTE[t.color] }}
+                                />
+                                {t.name}
+                              </span>
+                            ))}
+                          </span>
+                        )}
                       </div>
                       <span
                         class={`xp-row-amt ${item.kind === "income" ? "pos" : "neg"}`}

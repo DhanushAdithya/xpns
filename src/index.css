@@ -291,6 +291,28 @@ button:focus-visible,
   height: 10px;
   flex: none;
 }
+.dd-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.dd-chk-box {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  background: var(--cell-dim);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--bg);
+}
+.dd-chk-box.on {
+  background: var(--text);
+  border-color: var(--text);
+}
 .dot-muted {
   background: var(--muted);
 }
@@ -631,7 +653,16 @@ button:focus-visible,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.xp-row-tags {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
 .xp-row-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 11px;
   font-weight: 600;
   color: var(--muted);
@@ -639,6 +670,10 @@ button:focus-visible,
   border: 1px solid var(--line);
   padding: 1px 6px;
   white-space: nowrap;
+}
+.xp-tag-dot {
+  width: 6px;
+  height: 6px;
 }
 .xp-row-amt {
   font-size: 13.5px;

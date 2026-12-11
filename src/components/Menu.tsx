@@ -58,7 +58,8 @@ export function Dropdown(props: {
           class={`dd-menu${props.menuClass ? ` ${props.menuClass}` : ""}`}
           onClick={(e) => {
             const target = e.target as HTMLElement;
-            if (target.closest(".dd-pick, .dd-item, .dd-new")) {
+            const hit = target.closest(".dd-pick, .dd-item, .dd-new");
+            if (hit && !hit.hasAttribute("data-keep-open")) {
               setOpen(false);
             }
           }}
