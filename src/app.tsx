@@ -135,6 +135,8 @@ export function App() {
         onExportCsv={ui.exportCsv}
         onImportJson={ui.importJson}
         onDeleteAllData={ui.deleteAllData}
+        canInstall={ui.canInstall}
+        onInstall={ui.installApp}
       />
 
       <TagSheet

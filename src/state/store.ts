@@ -41,6 +41,11 @@ export interface ToastData {
   action?: ToastAction;
 }
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt(): Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
 const LS_KEY = "xpns_data_v1";
 const IDB_KEY_TAGS = "tags";
 const IDB_KEY_ENTRIES = "entries";
@@ -57,6 +62,7 @@ let sheetState: SheetKind = null;
 let toastState: ToastData | null = null;
 let toastTimer: number | null = null;
 let toastSeq = 0;
+let deferredPrompt: BeforeInstallPromptEvent | null = null;
 let initialized = false;
 
 const listeners = new Set<() => void>();
@@ -240,6 +246,17 @@ export async function initStore(): Promise<void> {
       if (settingsState.theme === "system") {
         applyTheme("system");
       }
+    });
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e as BeforeInstallPromptEvent;
+      notify();
+    });
+
+    window.addEventListener("appinstalled", () => {
+      deferredPrompt = null;
+      notify();
     });
   }
 
@@ -561,6 +578,13 @@ export const storeActions = {
     notify();
     showToast("All data deleted");
   },
+  async installApp(): Promise<void> {
+    if (!deferredPrompt) return;
+    await deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    notify();
+  },
 };
 
 export function useStore() {
@@ -584,6 +608,7 @@ export function useStore() {
     showAll: showAllState,
     sheet: sheetState,
     toast: toastState,
+    canInstall: deferredPrompt !== null,
     ...storeActions,
     dismissToast,
   };

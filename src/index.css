@@ -734,6 +734,9 @@ button:focus-visible,
   height: 100%;
   transition: width 0.2s ease;
 }
+.sh-seg-app {
+  background: #8b5cf6;
+}
 .sh-seg-tasks {
   background: #ec4899;
 }
@@ -760,6 +763,9 @@ button:focus-visible,
   width: 8px;
   height: 8px;
   flex: none;
+}
+.sh-dot-app {
+  background: #8b5cf6;
 }
 .sh-dot-tasks {
   background: #ec4899;

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
   CURRENCIES,
   type ChartVariant,
@@ -12,6 +12,41 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+const DEFAULT_APP_SIZE = 70 * 1024;
+
+function getLoadedAppSize(): number {
+  if (typeof window === "undefined" || !window.performance) {
+    return DEFAULT_APP_SIZE;
+  }
+  try {
+    let total = 0;
+    const nav = window.performance.getEntriesByType("navigation")[0] as
+      | PerformanceNavigationTiming
+      | undefined;
+    if (nav) {
+      total +=
+        nav.decodedBodySize || nav.encodedBodySize || nav.transferSize || 0;
+    }
+    const resources = window.performance.getEntriesByType(
+      "resource",
+    ) as PerformanceResourceTiming[];
+    for (const r of resources) {
+      if (
+        r.name.startsWith(window.location.origin) ||
+        r.initiatorType === "script" ||
+        r.initiatorType === "link" ||
+        r.initiatorType === "css" ||
+        r.initiatorType === "img"
+      ) {
+        total += r.decodedBodySize || r.encodedBodySize || r.transferSize || 0;
+      }
+    }
+    return total > 1024 ? total : DEFAULT_APP_SIZE;
+  } catch {
+    return DEFAULT_APP_SIZE;
+  }
 }
 
 function Switch(props: {
@@ -74,30 +109,66 @@ export function SettingsSheet(props: {
   onExportCsv: () => string;
   onImportJson: (raw: string) => boolean;
   onDeleteAllData: () => void;
+  canInstall?: boolean;
+  onInstall?: () => void;
 }) {
   if (!props.open) return null;
 
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [appBytes, setAppBytes] = useState<number>(() => getLoadedAppSize());
   const fileRef = useRef<HTMLInputElement>(null);
   const s = props.settings;
+
+  useEffect(() => {
+    let active = true;
+    if (typeof caches !== "undefined") {
+      caches
+        .keys()
+        .then(async (keys) => {
+          let total = 0;
+          for (const k of keys) {
+            if (k.startsWith("xpns")) {
+              const cache = await caches.open(k);
+              const reqs = await cache.keys();
+              for (const req of reqs) {
+                const res = await cache.match(req);
+                if (res) {
+                  const blob = await res.blob();
+                  total += blob.size;
+                }
+              }
+            }
+          }
+          if (active && total > 0) {
+            setAppBytes(total);
+          }
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const storageStats = useMemo(() => {
     const enc = new TextEncoder();
     const entriesBytes = enc.encode(JSON.stringify(props.entries)).length;
     const tagsBytes = enc.encode(JSON.stringify(props.tags)).length;
     const setBytes = enc.encode(JSON.stringify(props.settings)).length;
-    const total = entriesBytes + tagsBytes + setBytes;
+    const total = appBytes + entriesBytes + tagsBytes + setBytes;
     const pct = (v: number) => (total > 0 ? (v / total) * 100 : 0);
     return {
+      appBytes,
       entriesBytes,
       tagsBytes,
       setBytes,
       total,
+      pctApp: pct(appBytes),
       pctEntries: pct(entriesBytes),
       pctTags: pct(tagsBytes),
       pctSet: pct(setBytes),
     };
-  }, [props.entries, props.tags, props.settings]);
+  }, [appBytes, props.entries, props.tags, props.settings]);
 
   return (
     <>
@@ -127,6 +198,22 @@ export function SettingsSheet(props: {
         </div>
 
         <div class="sh-body">
+          {props.canInstall && props.onInstall && (
+            <div class="sh-row">
+              <div>
+                <div>Install xpns</div>
+                <div class="sh-sub">Use offline as a standalone app</div>
+              </div>
+              <button
+                type="button"
+                class="sh-install-btn"
+                onClick={props.onInstall}
+              >
+                Install
+              </button>
+            </div>
+          )}
+
           <div class="sh-row">
             <span>Theme</span>
             <Seg
@@ -191,6 +278,10 @@ export function SettingsSheet(props: {
             </div>
             <div class="sh-storage-bar">
               <div
+                class="sh-storage-seg sh-seg-app"
+                style={{ width: `${storageStats.pctApp}%` }}
+              />
+              <div
                 class="sh-storage-seg sh-seg-entries"
                 style={{ width: `${storageStats.pctEntries}%` }}
               />
@@ -204,6 +295,13 @@ export function SettingsSheet(props: {
               />
             </div>
             <div class="sh-storage-legend">
+              <span class="sh-storage-item">
+                <span class="sh-storage-dot sh-dot-app" />
+                <span class="sh-storage-label">App</span>
+                <span class="sh-storage-val">
+                  {formatBytes(storageStats.appBytes)}
+                </span>
+              </span>
               <span class="sh-storage-item">
                 <span class="sh-storage-dot sh-dot-entries" />
                 <span class="sh-storage-label">Entries</span>
