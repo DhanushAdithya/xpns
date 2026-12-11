@@ -28,6 +28,14 @@ export interface Entry {
   createdAt: number;
 }
 
+export interface Template {
+  id: string;
+  kind: EntryKind;
+  amount: number;
+  label: string;
+  tagIds: number[];
+}
+
 export type SheetKind = "settings" | "tags" | null;
 export type FilterMode = "all" | "tags";
 
@@ -50,10 +58,12 @@ interface BeforeInstallPromptEvent extends Event {
 const LS_KEY = "xpns_data_v1";
 const IDB_KEY_TAGS = "tags";
 const IDB_KEY_ENTRIES = "entries";
+const IDB_KEY_TEMPLATES = "templates";
 const IDB_KEY_SETTINGS = "settings";
 
 let tagsState: Tag[] = [];
 let entriesState: Entry[] = [];
+let templatesState: Template[] = [];
 let settingsState: Settings = { ...DEFAULT_SETTINGS };
 let yearState = todayRef().y;
 let monthState = todayRef().m;
@@ -101,6 +111,7 @@ function persistLocalFallback(): void {
       JSON.stringify({
         tags: tagsState,
         entries: entriesState,
+        templates: templatesState,
         settings: settingsState,
       }),
     );
@@ -111,6 +122,7 @@ function persistAll(): void {
   persistLocalFallback();
   void idbSet(IDB_KEY_TAGS, tagsState);
   void idbSet(IDB_KEY_ENTRIES, entriesState);
+  void idbSet(IDB_KEY_TEMPLATES, templatesState);
   void idbSet(IDB_KEY_SETTINGS, settingsState);
 }
 
@@ -198,6 +210,36 @@ function normalizeEntries(raw: unknown, validTagIds: Set<number>): Entry[] {
   return out;
 }
 
+function normalizeTemplates(
+  raw: unknown,
+  validTagIds: Set<number>,
+): Template[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Template[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Partial<Template>;
+    const kind: EntryKind = obj.kind === "income" ? "income" : "expense";
+    const amount = Number(obj.amount);
+    if (!Number.isFinite(amount) || amount <= 0) continue;
+    const id =
+      typeof obj.id === "string" && obj.id.length > 0
+        ? obj.id
+        : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    const label =
+      typeof obj.label === "string" ? obj.label.trim().slice(0, 120) : "";
+    const tagIds = normalizeTagIds(obj.tagIds, null, validTagIds);
+    out.push({
+      id,
+      kind,
+      amount: Math.round(amount * 100) / 100,
+      label,
+      tagIds,
+    });
+  }
+  return out;
+}
+
 export function showToast(
   message: string,
   action?: ToastAction,
@@ -238,19 +280,22 @@ export async function initStore(): Promise<void> {
 
   let rawTags = await idbGet<unknown>(IDB_KEY_TAGS);
   let rawEntries = await idbGet<unknown>(IDB_KEY_ENTRIES);
+  let rawTemplates = await idbGet<unknown>(IDB_KEY_TEMPLATES);
   let rawSettings = await idbGet<unknown>(IDB_KEY_SETTINGS);
 
-  if (!rawTags && !rawEntries && !rawSettings) {
+  if (!rawTags && !rawEntries && !rawTemplates && !rawSettings) {
     try {
       const lsRaw = localStorage.getItem(LS_KEY);
       if (lsRaw) {
         const parsed = JSON.parse(lsRaw) as {
           tags?: unknown;
           entries?: unknown;
+          templates?: unknown;
           settings?: unknown;
         };
         rawTags = parsed.tags ?? null;
         rawEntries = parsed.entries ?? null;
+        rawTemplates = parsed.templates ?? null;
         rawSettings = parsed.settings ?? null;
       }
     } catch {}
@@ -259,6 +304,7 @@ export async function initStore(): Promise<void> {
   tagsState = normalizeTags(rawTags);
   const validTagIds = new Set(tagsState.map((t) => t.id));
   entriesState = normalizeEntries(rawEntries, validTagIds);
+  templatesState = normalizeTemplates(rawTemplates, validTagIds);
   settingsState = normalizeSettings(rawSettings as Partial<Settings> | null);
 
   applyTheme(settingsState.theme);
@@ -458,6 +504,61 @@ export const storeActions = {
       },
     });
   },
+  addTemplate(
+    kind: EntryKind,
+    amount: number,
+    label: string,
+    tagIds: number[],
+  ): void {
+    const rounded = Math.round(amount * 100) / 100;
+    if (!Number.isFinite(rounded) || rounded <= 0) return;
+    const cleanLabel = label.trim().slice(0, 120);
+    const validSet = new Set(tagsState.map((t) => t.id));
+    const cleanTagIds = Array.from(
+      new Set(tagIds.filter((id) => validSet.has(id))),
+    ).sort((a, b) => a - b);
+
+    const exists = templatesState.some(
+      (t) =>
+        t.kind === kind &&
+        t.amount === rounded &&
+        t.label === cleanLabel &&
+        t.tagIds.length === cleanTagIds.length &&
+        t.tagIds.every((id, idx) => id === cleanTagIds[idx]),
+    );
+    if (exists) return;
+
+    templatesState = [
+      {
+        id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+        kind,
+        amount: rounded,
+        label: cleanLabel,
+        tagIds: cleanTagIds,
+      },
+      ...templatesState,
+    ];
+    persistAll();
+    notify();
+  },
+  deleteTemplate(id: string): void {
+    const target = templatesState.find((t) => t.id === id);
+    if (!target) return;
+    templatesState = templatesState.filter((t) => t.id !== id);
+    triggerFeedback(settingsState, "off");
+    persistAll();
+    notify();
+    showToast("Template removed", {
+      label: "Undo",
+      onClick: () => {
+        if (!templatesState.some((t) => t.id === target.id)) {
+          templatesState = [target, ...templatesState];
+          persistAll();
+          notify();
+        }
+      },
+    });
+  },
   createTag(name: string, color: number): void {
     const trimmed = name.trim().slice(0, 24);
     if (!trimmed) return;
@@ -493,6 +594,7 @@ export const storeActions = {
     if (idx < 0) return;
     const removed = tagsState[idx];
     const prevEntries = entriesState;
+    const prevTemplates = templatesState;
 
     tagsState = tagsState.filter((t) => t.id !== id);
     selectedTagIdsState = selectedTagIdsState.filter((tid) => tid !== id);
@@ -500,6 +602,11 @@ export const storeActions = {
       e.tagIds.includes(id)
         ? { ...e, tagIds: e.tagIds.filter((tid) => tid !== id) }
         : e,
+    );
+    templatesState = templatesState.map((t) =>
+      t.tagIds.includes(id)
+        ? { ...t, tagIds: t.tagIds.filter((tid) => tid !== id) }
+        : t,
     );
 
     triggerFeedback(settingsState, "off");
@@ -513,6 +620,7 @@ export const storeActions = {
         restored.splice(Math.min(idx, restored.length), 0, removed);
         tagsState = restored;
         entriesState = prevEntries;
+        templatesState = prevTemplates;
         persistAll();
         notify();
       },
@@ -543,6 +651,7 @@ export const storeActions = {
         exportedAt: new Date().toISOString(),
         tags: tagsState,
         entries: entriesState,
+        templates: templatesState,
         settings: settingsState,
       },
       null,
@@ -573,17 +682,20 @@ export const storeActions = {
       const parsed = JSON.parse(rawText) as {
         tags?: unknown;
         entries?: unknown;
+        templates?: unknown;
         settings?: unknown;
       };
       if (!parsed || typeof parsed !== "object") return false;
       const tags = normalizeTags(parsed.tags);
       const validIds = new Set(tags.map((t) => t.id));
       const entries = normalizeEntries(parsed.entries, validIds);
+      const templates = normalizeTemplates(parsed.templates, validIds);
       const sets = parsed.settings
         ? normalizeSettings(parsed.settings as Partial<Settings>)
         : settingsState;
       tagsState = tags;
       entriesState = entries;
+      templatesState = templates;
       settingsState = sets;
       selectedTagIdsState = [];
       filterModeState = "all";
@@ -600,6 +712,7 @@ export const storeActions = {
   async deleteAllData(): Promise<void> {
     tagsState = [];
     entriesState = [];
+    templatesState = [];
     settingsState = { ...DEFAULT_SETTINGS };
     selectedTagIdsState = [];
     filterModeState = "all";
@@ -636,6 +749,7 @@ export function useStore() {
   return {
     tags: tagsState,
     entries: entriesState,
+    templates: templatesState,
     settings: settingsState,
     year: yearState,
     month: monthState,

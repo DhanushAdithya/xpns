@@ -116,6 +116,7 @@ export function App() {
           year={ui.year}
           month={ui.month}
           tags={ui.tags}
+          templates={ui.templates}
           selectedTagIds={ui.selectedTagIds}
           filterMode={ui.filterMode}
           entries={ui.entries}
@@ -123,6 +124,8 @@ export function App() {
           onPrevMonth={ui.prevMonth}
           onNextMonth={ui.nextMonth}
           onAddEntry={ui.addEntry}
+          onAddTemplate={ui.addTemplate}
+          onDeleteTemplate={ui.deleteTemplate}
           onUpdateEntry={ui.updateEntry}
           onDeleteEntry={ui.deleteEntry}
           onSelectYearMonth={(y, m) => {

@@ -2,7 +2,13 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { Dropdown } from "./Menu";
 import { parseDateKey, toDateKey, todayRef } from "../state/dates";
 import { EARNED_COLOR, PALETTE, SPENT_COLOR } from "../state/palette";
-import type { Entry, EntryKind, FilterMode, Tag } from "../state/store";
+import type {
+  Entry,
+  EntryKind,
+  FilterMode,
+  Tag,
+  Template,
+} from "../state/store";
 import { formatMoney, monthNames, monthTitle } from "../ui/i18n";
 
 function TagMultiDropdown(props: {
@@ -86,6 +92,7 @@ export function EntryList(props: {
   year: number;
   month: number;
   tags: Tag[];
+  templates: Template[];
   selectedTagIds: number[];
   filterMode: FilterMode;
   entries: Entry[];
@@ -99,6 +106,13 @@ export function EntryList(props: {
     label: string,
     tagIds: number[],
   ) => void;
+  onAddTemplate: (
+    kind: EntryKind,
+    amount: number,
+    label: string,
+    tagIds: number[],
+  ) => void;
+  onDeleteTemplate: (id: string) => void;
   onUpdateEntry: (
     id: string,
     patch: Partial<
@@ -122,6 +136,7 @@ export function EntryList(props: {
   );
   const [labelInput, setLabelInput] = useState("");
   const [tagIdsInput, setTagIdsInput] = useState<number[]>([]);
+  const [saveAsTemplate, setSaveAsTemplate] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editKind, setEditKind] = useState<EntryKind>("expense");
   const [editAmount, setEditAmount] = useState("");
@@ -206,6 +221,9 @@ export function EntryList(props: {
     const val = parseFloat(amountInput);
     if (!Number.isFinite(val) || val <= 0) return;
     props.onAddEntry(kind, val, dateInput, labelInput, tagIdsInput);
+    if (saveAsTemplate) {
+      props.onAddTemplate(kind, val, labelInput, tagIdsInput);
+    }
     const parsed = parseDateKey(dateInput);
     if (parsed && (parsed.y !== props.year || parsed.m !== props.month)) {
       props.onSelectYearMonth(parsed.y, parsed.m);
@@ -213,7 +231,16 @@ export function EntryList(props: {
     setAmountInput("");
     setLabelInput("");
     setTagIdsInput([]);
+    setSaveAsTemplate(false);
     setFormOpen(false);
+  };
+
+  const handleQuickAddTemplate = (tpl: Template) => {
+    props.onAddEntry(tpl.kind, tpl.amount, dateInput, tpl.label, tpl.tagIds);
+    const parsed = parseDateKey(dateInput);
+    if (parsed && (parsed.y !== props.year || parsed.m !== props.month)) {
+      props.onSelectYearMonth(parsed.y, parsed.m);
+    }
   };
 
   const startEdit = (item: Entry) => {
@@ -326,6 +353,73 @@ export function EntryList(props: {
 
       {formOpen && (
         <form class="xp-form-card" onSubmit={handleSubmit}>
+          <div class="xp-tpl-sec">
+            <span class="xp-tpl-title">Quick add</span>
+            {props.templates.length === 0 ? (
+              <span class="xp-tpl-hint">
+                Save an entry as a template below (e.g. Daily travel, SIP,
+                Subscription)
+              </span>
+            ) : (
+              <div class="xp-tpl-list">
+                {props.templates.map((tpl) => {
+                  const tplTags = tpl.tagIds
+                    .map((tid) => tagMap.get(tid))
+                    .filter((t): t is Tag => Boolean(t));
+                  const tplDot = tplTags[0]
+                    ? PALETTE[tplTags[0].color]
+                    : tpl.kind === "income"
+                      ? EARNED_COLOR
+                      : SPENT_COLOR;
+                  const tplLabel =
+                    tpl.label ||
+                    tplTags.map((t) => t.name).join(", ") ||
+                    (tpl.kind === "income" ? "Earned" : "Spent");
+
+                  return (
+                    <div key={tpl.id} class="xp-tpl-chip">
+                      <button
+                        type="button"
+                        class="xp-tpl-btn"
+                        title={`Quick add ${tplLabel} (${formatMoney(tpl.amount, props.currency)})`}
+                        onClick={() => handleQuickAddTemplate(tpl)}
+                      >
+                        <span class="dot" style={{ background: tplDot }} />
+                        <span class="xp-tpl-name">{tplLabel}</span>
+                        <span
+                          class={`xp-tpl-amt ${tpl.kind === "income" ? "pos" : "neg"}`}
+                        >
+                          {tpl.kind === "income" ? "+" : "-"}
+                          {formatMoney(tpl.amount, props.currency)}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        class="xp-tpl-del"
+                        aria-label={`Remove ${tplLabel} template`}
+                        title="Remove template"
+                        onClick={() => props.onDeleteTemplate(tpl.id)}
+                      >
+                        <svg
+                          width="10"
+                          height="10"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2.4"
+                          stroke-linecap="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M6 6l12 12M18 6L6 18" />
+                        </svg>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           <div class="xp-form-top">
             <div class="seg" role="group" aria-label="Entry type">
               <button
@@ -394,6 +488,18 @@ export function EntryList(props: {
               selectedIds={tagIdsInput}
               onChange={setTagIdsInput}
             />
+            <button
+              type="button"
+              class={`xp-tpl-toggle${saveAsTemplate ? " on" : ""}`}
+              aria-pressed={saveAsTemplate}
+              onClick={() => setSaveAsTemplate((v) => !v)}
+              title="Save this entry as a quick-add template"
+            >
+              <span class={`dd-chk-box${saveAsTemplate ? " on" : ""}`}>
+                {saveAsTemplate && "✓"}
+              </span>
+              <span>Template</span>
+            </button>
             <button
               type="submit"
               class="sh-btn-add xp-add-btn"
