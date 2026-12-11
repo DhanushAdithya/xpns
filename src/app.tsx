@@ -97,6 +97,7 @@ export function App() {
           entries={ui.entries}
           activeTag={activeTag}
           showAll={ui.showAll}
+          chartVariant={ui.settings.chartVariant}
           currency={ui.settings.currency}
           onSelectMonth={ui.setMonth}
         />

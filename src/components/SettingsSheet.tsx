@@ -1,5 +1,10 @@
 import { useMemo, useRef, useState } from "preact/hooks";
-import { CURRENCIES, type Settings, type ThemeName } from "../state/settings";
+import {
+  CURRENCIES,
+  type ChartVariant,
+  type Settings,
+  type ThemeName,
+} from "../state/settings";
 import type { Entry, Tag } from "../state/store";
 
 function formatBytes(bytes: number): string {
@@ -133,6 +138,19 @@ export function SettingsSheet(props: {
                 { v: "dark", label: "Dark" },
               ]}
               onPick={(v) => props.onSet("theme", v as ThemeName)}
+            />
+          </div>
+
+          <div class="sh-row">
+            <span>Chart</span>
+            <Seg
+              label="Chart variant"
+              value={s.chartVariant}
+              options={[
+                { v: "mid", label: "Mid" },
+                { v: "simple", label: "Simple" },
+              ]}
+              onPick={(v) => props.onSet("chartVariant", v as ChartVariant)}
             />
           </div>
 

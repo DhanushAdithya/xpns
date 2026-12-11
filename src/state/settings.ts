@@ -1,10 +1,12 @@
 export type ThemeName = "system" | "light" | "dark";
+export type ChartVariant = "mid" | "simple";
 
-export const CURRENCIES = ["$", "€", "£", "₹", "¥"] as const;
+export const CURRENCIES = ["₹", "$", "€", "£", "¥"] as const;
 
 export interface Settings {
   currency: string;
   theme: ThemeName;
+  chartVariant: ChartVariant;
   sound: boolean;
   haptics: boolean;
 }
@@ -12,6 +14,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   currency: "$",
   theme: "system",
+  chartVariant: "mid",
   sound: true,
   haptics: true,
 };
@@ -29,6 +32,10 @@ export function normalizeSettings(
       raw.theme === "light" || raw.theme === "dark" || raw.theme === "system"
         ? raw.theme
         : DEFAULT_SETTINGS.theme,
+    chartVariant:
+      raw.chartVariant === "mid" || raw.chartVariant === "simple"
+        ? raw.chartVariant
+        : DEFAULT_SETTINGS.chartVariant,
     sound: typeof raw.sound === "boolean" ? raw.sound : DEFAULT_SETTINGS.sound,
     haptics:
       typeof raw.haptics === "boolean" ? raw.haptics : DEFAULT_SETTINGS.haptics,
