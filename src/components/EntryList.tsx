@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { Dropdown } from "./Menu";
 import { parseDateKey, toDateKey, todayRef } from "../state/dates";
 import { EARNED_COLOR, PALETTE, SPENT_COLOR } from "../state/palette";
-import type { Entry, EntryKind, Tag } from "../state/store";
+import type { Entry, EntryKind, FilterMode, Tag } from "../state/store";
 import { formatMoney, monthNames, monthTitle } from "../ui/i18n";
 
 export function EntryList(props: {
@@ -10,7 +10,7 @@ export function EntryList(props: {
   month: number;
   tags: Tag[];
   activeTag: Tag | undefined;
-  showAll: boolean;
+  filterMode: FilterMode;
   entries: Entry[];
   currency: string;
   onPrevMonth: () => void;
@@ -72,7 +72,7 @@ export function EntryList(props: {
     return props.entries
       .filter((e) => {
         if (!e.date.startsWith(prefix)) return false;
-        if (!props.showAll && props.activeTag) {
+        if (props.filterMode === "tag" && props.activeTag) {
           return e.tagId === props.activeTag.id;
         }
         return true;
@@ -81,7 +81,13 @@ export function EntryList(props: {
         if (a.date !== b.date) return b.date.localeCompare(a.date);
         return b.createdAt - a.createdAt;
       });
-  }, [props.entries, props.year, props.month, props.showAll, props.activeTag]);
+  }, [
+    props.entries,
+    props.year,
+    props.month,
+    props.filterMode,
+    props.activeTag,
+  ]);
 
   const totals = useMemo(() => {
     let earned = 0;
@@ -169,7 +175,11 @@ export function EntryList(props: {
       <div class="mg-head">
         <h2 class="mg-title">{monthTitle(props.year, props.month)}</h2>
         <div class="mg-summary">
-          {props.showAll ? (
+          {props.filterMode === "tag" ? (
+            <span class="mg-sum-spent">
+              {formatMoney(totals.spent, props.currency)}
+            </span>
+          ) : (
             <>
               {totals.earned > 0 && (
                 <span class="mg-sum-earned">
@@ -180,10 +190,6 @@ export function EntryList(props: {
                 -{formatMoney(totals.spent, props.currency)}
               </span>
             </>
-          ) : (
-            <span class="mg-sum-spent">
-              {formatMoney(totals.spent, props.currency)}
-            </span>
           )}
         </div>
         <div class="mg-nav">
@@ -366,7 +372,7 @@ export function EntryList(props: {
       {groupedByDate.length === 0 ? (
         <div class="xp-empty">
           No entries in {monthsShort[props.month]} {props.year}
-          {!props.showAll && props.activeTag
+          {props.filterMode === "tag" && props.activeTag
             ? ` for ${props.activeTag.name}`
             : ""}
           .

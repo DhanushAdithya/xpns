@@ -1,12 +1,13 @@
 import { Dropdown } from "./Menu";
 import { PALETTE } from "../state/palette";
-import type { Tag } from "../state/store";
+import type { FilterMode, Tag } from "../state/store";
 
 export function TagSelect(props: {
   tags: Tag[];
   sel: number;
-  showAll: boolean;
+  filterMode: FilterMode;
   onSelect: (i: number) => void;
+  onSelectAllTags: () => void;
   onDelete: (id: number) => void;
   onEdit: () => void;
   onNew: () => void;
@@ -16,7 +17,7 @@ export function TagSelect(props: {
   return (
     <Dropdown
       label={
-        !props.showAll && cur ? (
+        props.filterMode === "tag" && cur ? (
           <>
             <span class="dot" style={{ background: PALETTE[cur.color] }} />
             <span class="dd-cur">{cur.name}</span>
@@ -24,18 +25,35 @@ export function TagSelect(props: {
         ) : (
           <>
             <span class="dot dot-muted" />
-            <span class="dd-cur">{props.tags.length ? "Tags" : "Add tag"}</span>
+            <span class="dd-cur">
+              {props.tags.length
+                ? props.filterMode === "tags"
+                  ? "All tags"
+                  : "Tags"
+                : "Add tag"}
+            </span>
           </>
         )
       }
     >
+      {props.tags.length > 0 && (
+        <button
+          type="button"
+          class={`dd-item${props.filterMode === "tags" ? " on" : ""}`}
+          onClick={props.onSelectAllTags}
+        >
+          <span class="dot dot-muted" />
+          <span class="dd-name">All tags</span>
+          {props.filterMode === "tags" && <span class="dd-check">✓</span>}
+        </button>
+      )}
       {props.tags.length === 0 ? (
         <div class="dd-empty">No tags yet</div>
       ) : (
         props.tags.map((t, i) => (
           <div
             key={t.id}
-            class={`dd-row${!props.showAll && i === props.sel ? " on" : ""}`}
+            class={`dd-row${props.filterMode === "tag" && i === props.sel ? " on" : ""}`}
           >
             <button
               type="button"
@@ -44,7 +62,7 @@ export function TagSelect(props: {
             >
               <span class="dot" style={{ background: PALETTE[t.color] }} />
               <span class="dd-name">{t.name}</span>
-              {!props.showAll && i === props.sel && (
+              {props.filterMode === "tag" && i === props.sel && (
                 <span class="dd-check">✓</span>
               )}
             </button>

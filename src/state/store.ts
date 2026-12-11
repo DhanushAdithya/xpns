@@ -29,6 +29,7 @@ export interface Entry {
 }
 
 export type SheetKind = "settings" | "tags" | null;
+export type FilterMode = "all" | "tags" | "tag";
 
 export interface ToastAction {
   label: string;
@@ -57,7 +58,7 @@ let settingsState: Settings = { ...DEFAULT_SETTINGS };
 let yearState = todayRef().y;
 let monthState = todayRef().m;
 let selState = 0;
-let showAllState = true;
+let filterModeState: FilterMode = "all";
 let sheetState: SheetKind = null;
 let toastState: ToastData | null = null;
 let toastTimer: number | null = null;
@@ -300,18 +301,22 @@ export const storeActions = {
   setSel(idx: number): void {
     if (tagsState.length === 0) {
       selState = 0;
-      showAllState = true;
+      filterModeState = "all";
     } else {
       selState = Math.max(0, Math.min(tagsState.length - 1, idx));
-      showAllState = false;
+      filterModeState = "tag";
     }
     notify();
   },
-  setShowAll(all: boolean): void {
-    if (!all && tagsState.length === 0) {
-      showAllState = true;
+  toggleAll(): void {
+    filterModeState = filterModeState === "all" ? "tags" : "all";
+    notify();
+  },
+  setFilterMode(mode: FilterMode): void {
+    if (mode === "tag" && tagsState.length === 0) {
+      filterModeState = "tags";
     } else {
-      showAllState = all;
+      filterModeState = mode;
     }
     notify();
   },
@@ -460,7 +465,7 @@ export const storeActions = {
 
     if (tagsState.length === 0) {
       selState = 0;
-      showAllState = true;
+      if (filterModeState === "tag") filterModeState = "tags";
     } else if (selState >= tagsState.length) {
       selState = Math.max(0, tagsState.length - 1);
     }
@@ -551,7 +556,7 @@ export const storeActions = {
       entriesState = entries;
       settingsState = sets;
       selState = 0;
-      showAllState = true;
+      filterModeState = "all";
       applyTheme(settingsState.theme);
       persistAll();
       notify();
@@ -567,7 +572,7 @@ export const storeActions = {
     entriesState = [];
     settingsState = { ...DEFAULT_SETTINGS };
     selState = 0;
-    showAllState = true;
+    filterModeState = "all";
     sheetState = null;
     applyTheme(settingsState.theme);
     try {
@@ -605,7 +610,7 @@ export function useStore() {
     year: yearState,
     month: monthState,
     sel: selState,
-    showAll: showAllState,
+    filterMode: filterModeState,
     sheet: sheetState,
     toast: toastState,
     canInstall: deferredPrompt !== null,

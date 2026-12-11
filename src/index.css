@@ -338,6 +338,11 @@ button:focus-visible,
   align-items: center;
   gap: 6px;
 }
+.chart-legend-btn:hover .chart-legend-label {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .chart-legend-label {
   color: var(--muted);
 }

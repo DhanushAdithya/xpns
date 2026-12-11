@@ -27,22 +27,27 @@ export function App() {
             <TagSelect
               tags={ui.tags}
               sel={ui.sel}
-              showAll={ui.showAll}
+              filterMode={ui.filterMode}
               onSelect={(idx) => ui.setSel(idx)}
+              onSelectAllTags={() => ui.setFilterMode("tags")}
               onDelete={ui.deleteTag}
               onEdit={() => ui.setSheet("tags")}
               onNew={() => ui.setSheet("tags")}
             />
             <button
               type="button"
-              class={`all-btn${ui.showAll ? " on" : ""}`}
-              onClick={() => ui.setShowAll(!ui.showAll)}
-              aria-pressed={ui.showAll}
-              aria-label={ui.showAll ? "Show selected tag" : "Show all entries"}
-              title={
-                ui.showAll
-                  ? "Showing all earned and spent"
+              class={`all-btn${ui.filterMode === "all" ? " on" : ""}`}
+              onClick={ui.toggleAll}
+              aria-pressed={ui.filterMode === "all"}
+              aria-label={
+                ui.filterMode === "all"
+                  ? "Show tag colors"
                   : "Show all earned and spent"
+              }
+              title={
+                ui.filterMode === "all"
+                  ? "Showing earned & spent (click to show tag colors)"
+                  : "Show all earned & spent"
               }
             >
               All
@@ -95,13 +100,15 @@ export function App() {
           year={ui.year}
           month={ui.month}
           entries={ui.entries}
+          tags={ui.tags}
           activeTag={activeTag}
-          showAll={ui.showAll}
+          filterMode={ui.filterMode}
           chartVariant={ui.settings.chartVariant}
           chartFrequency={ui.settings.chartFrequency}
           currency={ui.settings.currency}
           onSelectMonth={ui.setMonth}
           onSelectYear={ui.setYear}
+          onSelectTag={(idx) => ui.setSel(idx)}
         />
 
         <MonthTabs month={ui.month} onSet={ui.setMonth} />
@@ -111,7 +118,7 @@ export function App() {
           month={ui.month}
           tags={ui.tags}
           activeTag={activeTag}
-          showAll={ui.showAll}
+          filterMode={ui.filterMode}
           entries={ui.entries}
           currency={ui.settings.currency}
           onPrevMonth={ui.prevMonth}
