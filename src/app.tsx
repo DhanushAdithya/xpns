@@ -1,14 +1,151 @@
+import { todayRef } from "./state/dates";
+import { Header } from "./components/Header";
+import { TagSelect } from "./components/TagSelect";
+import { YearSelect } from "./components/YearSelect";
+import { MidChart } from "./components/MidChart";
+import { MonthTabs } from "./components/MonthTabs";
+import { EntryList } from "./components/EntryList";
+import { SettingsSheet } from "./components/SettingsSheet";
+import { TagSheet } from "./components/TagSheet";
+import { Toast } from "./components/Toast";
+import { useStore } from "./state/store";
+
 export function App() {
+  const ui = useStore();
+  const today = todayRef();
+  const activeTag = ui.tags[ui.sel];
+
   return (
     <>
-      <header class="hdr">
-        <div class="hdr-in">
-          <a href="./" class="logo">
-            xpns
-          </a>
-        </div>
-      </header>
-      <main class="wrap" />
+      <Header
+        onGear={() => ui.setSheet(ui.sheet === "settings" ? null : "settings")}
+      />
+
+      <main class="wrap">
+        <section class="row1">
+          <div class="row1-left">
+            <TagSelect
+              tags={ui.tags}
+              sel={ui.sel}
+              showAll={ui.showAll}
+              onSelect={(idx) => ui.setSel(idx)}
+              onDelete={ui.deleteTag}
+              onEdit={() => ui.setSheet("tags")}
+              onNew={() => ui.setSheet("tags")}
+            />
+            <button
+              type="button"
+              class={`all-btn${ui.showAll ? " on" : ""}`}
+              onClick={() => ui.setShowAll(!ui.showAll)}
+              aria-pressed={ui.showAll}
+              aria-label={ui.showAll ? "Show selected tag" : "Show all entries"}
+              title={
+                ui.showAll
+                  ? "Showing all earned and spent"
+                  : "Show all earned and spent"
+              }
+            >
+              All
+            </button>
+          </div>
+
+          <div class="row1-right">
+            <button
+              type="button"
+              class="today-btn"
+              onClick={ui.jumpToday}
+              aria-label="Jump to today"
+              title="Jump to today"
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="3" y="4" width="18" height="18" />
+                <line x1="16" y1="2" x2="16" y2="6" />
+                <line x1="8" y1="2" x2="8" y2="6" />
+                <line x1="3" y1="10" x2="21" y2="10" />
+                <text
+                  x="12"
+                  y="16"
+                  text-anchor="middle"
+                  dominant-baseline="central"
+                  fill="currentColor"
+                  stroke="none"
+                  font-size="9"
+                  font-weight="700"
+                  font-family="system-ui, -apple-system, sans-serif"
+                >
+                  {today.d}
+                </text>
+              </svg>
+            </button>
+            <YearSelect year={ui.year} onSet={ui.setYear} />
+          </div>
+        </section>
+
+        <MidChart
+          year={ui.year}
+          month={ui.month}
+          entries={ui.entries}
+          activeTag={activeTag}
+          showAll={ui.showAll}
+          currency={ui.settings.currency}
+          onSelectMonth={ui.setMonth}
+        />
+
+        <MonthTabs month={ui.month} onSet={ui.setMonth} />
+
+        <EntryList
+          year={ui.year}
+          month={ui.month}
+          tags={ui.tags}
+          activeTag={activeTag}
+          showAll={ui.showAll}
+          entries={ui.entries}
+          currency={ui.settings.currency}
+          onPrevMonth={ui.prevMonth}
+          onNextMonth={ui.nextMonth}
+          onAddEntry={ui.addEntry}
+          onDeleteEntry={ui.deleteEntry}
+          onSelectYearMonth={(y, m) => {
+            ui.setYear(y);
+            ui.setMonth(m);
+          }}
+        />
+      </main>
+
+      <SettingsSheet
+        open={ui.sheet === "settings"}
+        settings={ui.settings}
+        tags={ui.tags}
+        entries={ui.entries}
+        onSet={ui.setSetting}
+        onClose={() => ui.setSheet(null)}
+        onExportJson={ui.exportJson}
+        onExportCsv={ui.exportCsv}
+        onImportJson={ui.importJson}
+        onDeleteAllData={ui.deleteAllData}
+      />
+
+      <TagSheet
+        open={ui.sheet === "tags"}
+        tags={ui.tags}
+        onClose={() => ui.setSheet(null)}
+        onCreate={ui.createTag}
+        onUpdate={ui.updateTag}
+        onDelete={ui.deleteTag}
+        onReorder={ui.reorderTag}
+      />
+
+      <Toast toast={ui.toast} onDismiss={ui.dismissToast} />
     </>
   );
 }
