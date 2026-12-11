@@ -340,6 +340,47 @@ export const storeActions = {
     notify();
     return item;
   },
+  updateEntry(
+    id: string,
+    patch: Partial<Pick<Entry, "kind" | "amount" | "date" | "label" | "tagId">>,
+  ): void {
+    entriesState = entriesState.map((entry) => {
+      if (entry.id !== id) return entry;
+      const nextKind: EntryKind =
+        patch.kind === "income" || patch.kind === "expense"
+          ? patch.kind
+          : entry.kind;
+      const nextAmount =
+        patch.amount !== undefined
+          ? Math.round(patch.amount * 100) / 100
+          : entry.amount;
+      if (!Number.isFinite(nextAmount) || nextAmount <= 0) return entry;
+      const nextDate =
+        patch.date && parseDateKey(patch.date) ? patch.date : entry.date;
+      const nextLabel =
+        patch.label !== undefined
+          ? patch.label.trim().slice(0, 120)
+          : entry.label;
+      let nextTagId = entry.tagId;
+      if (patch.tagId !== undefined) {
+        nextTagId =
+          patch.tagId !== null && tagsState.some((t) => t.id === patch.tagId)
+            ? patch.tagId
+            : null;
+      }
+      return {
+        ...entry,
+        kind: nextKind,
+        amount: nextAmount,
+        date: nextDate,
+        label: nextLabel,
+        tagId: nextTagId,
+      };
+    });
+    triggerFeedback(settingsState, "on");
+    persistAll();
+    notify();
+  },
   deleteEntry(id: string): void {
     const target = entriesState.find((e) => e.id === id);
     if (!target) return;

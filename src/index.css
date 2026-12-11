@@ -608,6 +608,17 @@ button:focus-visible,
   align-items: baseline;
   gap: 8px;
 }
+.xp-row-clickable {
+  cursor: pointer;
+}
+.xp-edit-card {
+  border-left: 0;
+  border-right: 0;
+  border-top: 0;
+}
+.xp-cancel-btn {
+  height: 36px;
+}
 .xp-row-note {
   font-size: 13.5px;
   font-weight: 550;

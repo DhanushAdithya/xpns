@@ -114,6 +114,7 @@ export function App() {
           onPrevMonth={ui.prevMonth}
           onNextMonth={ui.nextMonth}
           onAddEntry={ui.addEntry}
+          onUpdateEntry={ui.updateEntry}
           onDeleteEntry={ui.deleteEntry}
           onSelectYearMonth={(y, m) => {
             ui.setYear(y);

@@ -22,6 +22,10 @@ export function EntryList(props: {
     label: string,
     tagId: number | null,
   ) => void;
+  onUpdateEntry: (
+    id: string,
+    patch: Partial<Pick<Entry, "kind" | "amount" | "date" | "label" | "tagId">>,
+  ) => void;
   onDeleteEntry: (id: string) => void;
   onSelectYearMonth: (y: number, m: number) => void;
 }) {
@@ -39,6 +43,12 @@ export function EntryList(props: {
   );
   const [labelInput, setLabelInput] = useState("");
   const [tagInput, setTagInput] = useState<string>("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editKind, setEditKind] = useState<EntryKind>("expense");
+  const [editAmount, setEditAmount] = useState("");
+  const [editDate, setEditDate] = useState("");
+  const [editLabel, setEditLabel] = useState("");
+  const [editTag, setEditTag] = useState<string>("");
 
   useEffect(() => {
     setDateInput(defaultDateForView(props.year, props.month));
@@ -117,6 +127,34 @@ export function EntryList(props: {
     setLabelInput("");
     setTagInput("");
     setFormOpen(false);
+  };
+
+  const startEdit = (item: Entry) => {
+    setEditingId(item.id);
+    setEditKind(item.kind);
+    setEditAmount(String(item.amount));
+    setEditDate(item.date);
+    setEditLabel(item.label);
+    setEditTag(item.tagId !== null ? String(item.tagId) : "");
+  };
+
+  const saveEdit = (e: Event, id: string) => {
+    e.preventDefault();
+    const val = parseFloat(editAmount);
+    if (!Number.isFinite(val) || val <= 0) return;
+    const tagId = editTag === "" ? null : Number(editTag);
+    props.onUpdateEntry(id, {
+      kind: editKind,
+      amount: val,
+      date: editDate,
+      label: editLabel,
+      tagId,
+    });
+    const parsed = parseDateKey(editDate);
+    if (parsed && (parsed.y !== props.year || parsed.m !== props.month)) {
+      props.onSelectYearMonth(parsed.y, parsed.m);
+    }
+    setEditingId(null);
   };
 
   const formatDateHeading = (dateKey: string): string => {
@@ -362,11 +400,169 @@ export function EntryList(props: {
                     : item.kind === "income"
                       ? EARNED_COLOR
                       : SPENT_COLOR;
+                  const isEditing = editingId === item.id;
+
+                  if (isEditing) {
+                    return (
+                      <form
+                        key={item.id}
+                        class="xp-form-card xp-edit-card"
+                        onSubmit={(e) => saveEdit(e, item.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") setEditingId(null);
+                        }}
+                      >
+                        <div class="xp-form-top">
+                          <div class="seg" role="group" aria-label="Entry type">
+                            <button
+                              type="button"
+                              aria-pressed={editKind === "expense"}
+                              onClick={() => setEditKind("expense")}
+                            >
+                              Spent
+                            </button>
+                            <button
+                              type="button"
+                              aria-pressed={editKind === "income"}
+                              onClick={() => setEditKind("income")}
+                            >
+                              Earned
+                            </button>
+                          </div>
+                          <div class="xp-amount-wrap">
+                            <span class="xp-curr">{props.currency}</span>
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0.01"
+                              inputMode="decimal"
+                              class="sh-input xp-amount-input"
+                              aria-label="Amount"
+                              value={editAmount}
+                              onInput={(e) =>
+                                setEditAmount(
+                                  (e.target as HTMLInputElement).value,
+                                )
+                              }
+                              autoFocus
+                              required
+                            />
+                          </div>
+                          <input
+                            type="date"
+                            class="xp-date-input"
+                            aria-label="Date"
+                            value={editDate}
+                            onChange={(e) =>
+                              setEditDate((e.target as HTMLInputElement).value)
+                            }
+                            required
+                          />
+                        </div>
+                        <div class="xp-form-bottom">
+                          <input
+                            type="text"
+                            class="sh-input xp-label-input"
+                            placeholder="Label"
+                            maxLength={120}
+                            aria-label="Label"
+                            value={editLabel}
+                            onInput={(e) =>
+                              setEditLabel((e.target as HTMLInputElement).value)
+                            }
+                          />
+                          <Dropdown
+                            menuClass="xp-tag-menu"
+                            label={(() => {
+                              const selectedTag =
+                                editTag !== ""
+                                  ? tagMap.get(Number(editTag))
+                                  : undefined;
+                              return selectedTag ? (
+                                <>
+                                  <span
+                                    class="dot"
+                                    style={{
+                                      background: PALETTE[selectedTag.color],
+                                    }}
+                                  />
+                                  <span class="dd-cur">{selectedTag.name}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <span class="dot dot-muted" />
+                                  <span class="dd-cur">None</span>
+                                </>
+                              );
+                            })()}
+                          >
+                            <button
+                              type="button"
+                              class={`dd-item${editTag === "" ? " on" : ""}`}
+                              onClick={() => setEditTag("")}
+                            >
+                              <span class="dot dot-muted" />
+                              <span class="dd-name">None</span>
+                              {editTag === "" && (
+                                <span class="dd-check">✓</span>
+                              )}
+                            </button>
+                            {props.tags.map((t) => {
+                              const isSelected = editTag === String(t.id);
+                              return (
+                                <button
+                                  key={t.id}
+                                  type="button"
+                                  class={`dd-item${isSelected ? " on" : ""}`}
+                                  onClick={() => setEditTag(String(t.id))}
+                                >
+                                  <span
+                                    class="dot"
+                                    style={{ background: PALETTE[t.color] }}
+                                  />
+                                  <span class="dd-name">{t.name}</span>
+                                  {isSelected && (
+                                    <span class="dd-check">✓</span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </Dropdown>
+                          <button
+                            type="submit"
+                            class="sh-btn-add xp-add-btn"
+                            disabled={!(parseFloat(editAmount) > 0)}
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            class="sh-install-btn sh-btn-secondary xp-cancel-btn"
+                            onClick={() => setEditingId(null)}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </form>
+                    );
+                  }
 
                   return (
                     <div key={item.id} class="xp-row">
                       <span class="dot" style={{ background: dotColor }} />
-                      <div class="xp-row-main">
+                      <div
+                        class="xp-row-main xp-row-clickable"
+                        role="button"
+                        tabIndex={0}
+                        title="Click to edit"
+                        onClick={() => startEdit(item)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            startEdit(item);
+                          }
+                        }}
+                      >
                         <span class="xp-row-note">
                           {item.label ||
                             tag?.name ||
