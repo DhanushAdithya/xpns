@@ -9,7 +9,7 @@ import {
 import { EARNED_COLOR, PALETTE, SPENT_COLOR } from "../state/palette";
 import type { ChartFrequency, ChartVariant } from "../state/settings";
 import type { Entry, FilterMode, Tag } from "../state/store";
-import { formatCompactMoney, formatMoney, monthNames } from "../ui/i18n";
+import { formatMoney, monthNames } from "../ui/i18n";
 
 interface ChartBucket {
   key: string | number;
@@ -271,19 +271,6 @@ export function MidChart(props: {
   const allLinePath = buildLinePath(allCoords);
   const allAreaPath = buildAreaPath(allCoords, zeroY);
 
-  const peakDisplay = isAll
-    ? isSimple
-      ? lineVals.reduce(
-          (best, v) => (Math.abs(v) > Math.abs(best) ? v : best),
-          0,
-        )
-      : stats.maxVal > 1
-        ? stats.maxVal
-        : 0
-    : maxTagSeriesVal > 1
-      ? maxTagSeriesVal
-      : 0;
-
   const freqPeriodLabel =
     props.chartFrequency === "week"
       ? "Weekly"
@@ -364,9 +351,6 @@ export function MidChart(props: {
             )}
           </div>
         )}
-        <span class="chart-peak">
-          Peak {formatCompactMoney(peakDisplay, props.currency)}
-        </span>
       </div>
 
       <svg

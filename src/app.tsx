@@ -1,3 +1,4 @@
+import { useMemo } from "preact/hooks";
 import { todayRef } from "./state/dates";
 import { Header } from "./components/Header";
 import { TagSelect } from "./components/TagSelect";
@@ -10,11 +11,20 @@ import { TagSheet } from "./components/TagSheet";
 import { BankSheet } from "./components/BankSheet";
 import { SearchSheet } from "./components/SearchSheet";
 import { Toast } from "./components/Toast";
-import { useStore } from "./state/store";
+import { getBankCurrentBalance, useStore } from "./state/store";
+import { formatMoney } from "./ui/i18n";
 
 export function App() {
   const ui = useStore();
   const today = todayRef();
+  const bankTotal = useMemo(
+    () =>
+      ui.banks.reduce(
+        (sum, b) => sum + getBankCurrentBalance(b, ui.entries),
+        0,
+      ),
+    [ui.banks, ui.entries],
+  );
 
   return (
     <>
@@ -58,6 +68,15 @@ export function App() {
           </div>
 
           <div class="row1-right">
+            <button
+              type="button"
+              class={`bank-total-btn${bankTotal < 0 ? " neg" : ""}`}
+              onClick={() => ui.setSheet("banks")}
+              aria-label={`Total bank balance: ${formatMoney(bankTotal, ui.settings.currency)}`}
+              title="Total balance across banks"
+            >
+              {formatMoney(bankTotal, ui.settings.currency)}
+            </button>
             <button
               type="button"
               class="today-btn"
