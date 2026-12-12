@@ -140,6 +140,7 @@ export function EntryList(props: {
   month: number;
   tags: Tag[];
   banks: BankAccount[];
+  defaultBankId: string | null;
   templates: Template[];
   selectedTagIds: number[];
   filterMode: FilterMode;
@@ -187,7 +188,9 @@ export function EntryList(props: {
   );
   const [labelInput, setLabelInput] = useState("");
   const [tagIdsInput, setTagIdsInput] = useState<number[]>([]);
-  const [bankIdInput, setBankIdInput] = useState<string | null>(null);
+  const [bankIdInput, setBankIdInput] = useState<string | null>(
+    props.defaultBankId,
+  );
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editKind, setEditKind] = useState<EntryKind>("expense");
@@ -225,6 +228,12 @@ export function EntryList(props: {
       setEditBankId(null);
     }
   }, [props.banks, bankIdInput, editBankId]);
+
+  useEffect(() => {
+    if (!formOpen) {
+      setBankIdInput(props.defaultBankId);
+    }
+  }, [props.defaultBankId, formOpen]);
 
   const tagMap = useMemo(
     () => new Map(props.tags.map((t) => [t.id, t])),
@@ -314,7 +323,7 @@ export function EntryList(props: {
     setAmountInput("");
     setLabelInput("");
     setTagIdsInput([]);
-    setBankIdInput(null);
+    setBankIdInput(props.defaultBankId);
     setSaveAsTemplate(false);
     setFormOpen(false);
   };

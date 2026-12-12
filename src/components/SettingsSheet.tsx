@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { Dropdown } from "./Menu";
 import {
   CURRENCIES,
   type ChartFrequency,
@@ -6,7 +7,7 @@ import {
   type Settings,
   type ThemeName,
 } from "../state/settings";
-import type { Entry, Tag } from "../state/store";
+import type { BankAccount, Entry, Tag } from "../state/store";
 
 function formatBytes(bytes: number): string {
   if (bytes <= 0) return "0 B";
@@ -103,6 +104,7 @@ export function SettingsSheet(props: {
   open: boolean;
   settings: Settings;
   tags: Tag[];
+  banks: BankAccount[];
   entries: Entry[];
   onSet: <K extends keyof Settings>(k: K, v: Settings[K]) => void;
   onClose: () => void;
@@ -264,6 +266,45 @@ export function SettingsSheet(props: {
               options={CURRENCIES.map((c) => ({ v: c, label: c }))}
               onPick={(v) => props.onSet("currency", v)}
             />
+          </div>
+
+          <div class="sh-row">
+            <span>Default bank</span>
+            <Dropdown
+              align="right"
+              menuClass="xp-tag-menu"
+              label={
+                <span class="dd-cur">
+                  {s.defaultBankId !== null
+                    ? (props.banks.find((b) => b.id === s.defaultBankId)
+                        ?.name ?? "None")
+                    : "None"}
+                </span>
+              }
+            >
+              <button
+                type="button"
+                class={`dd-item${s.defaultBankId === null ? " on" : ""}`}
+                onClick={() => props.onSet("defaultBankId", null)}
+              >
+                <span class="dd-name">None</span>
+                {s.defaultBankId === null && <span class="dd-check">✓</span>}
+              </button>
+              {props.banks.map((b) => {
+                const isSel = b.id === s.defaultBankId;
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    class={`dd-item${isSel ? " on" : ""}`}
+                    onClick={() => props.onSet("defaultBankId", b.id)}
+                  >
+                    <span class="dd-name">{b.name}</span>
+                    {isSel && <span class="dd-check">✓</span>}
+                  </button>
+                );
+              })}
+            </Dropdown>
           </div>
 
           <div class="sh-row">

@@ -7,7 +7,7 @@ import {
   type ThemeName,
 } from "./settings";
 import { idbClear, idbGet, idbSet } from "./db";
-import { parseDateKey, todayRef } from "./dates";
+import { parseDateKey, toDateKey, todayRef } from "./dates";
 import { triggerFeedback } from "../ui/feedback";
 
 export interface Tag {
@@ -42,6 +42,32 @@ export interface BankAccount {
   id: string;
   name: string;
   balance: number;
+  checkpointDate: string;
+  checkpointAt: number;
+}
+
+function currentDayKey(): string {
+  const t = todayRef();
+  return toDateKey(t.y, t.m, t.d);
+}
+
+export function getBankCurrentBalance(
+  bank: BankAccount,
+  entries: Entry[],
+): number {
+  let delta = 0;
+  for (const e of entries) {
+    if (e.bankId !== bank.id) continue;
+    if (e.date > bank.checkpointDate) {
+      delta += e.kind === "income" ? e.amount : -e.amount;
+    } else if (
+      e.date === bank.checkpointDate &&
+      e.createdAt > bank.checkpointAt
+    ) {
+      delta += e.kind === "income" ? e.amount : -e.amount;
+    }
+  }
+  return Math.round((bank.balance + delta) * 100) / 100;
 }
 
 export interface BulkEntryPatch {
@@ -75,12 +101,14 @@ const IDB_KEY_TAGS = "tags";
 const IDB_KEY_ENTRIES = "entries";
 const IDB_KEY_TEMPLATES = "templates";
 const IDB_KEY_BANKS = "banks";
+const IDB_KEY_BANKS_SEEDED = "banks_seeded";
 const IDB_KEY_SETTINGS = "settings";
 
 let tagsState: Tag[] = [];
 let entriesState: Entry[] = [];
 let templatesState: Template[] = [];
 let banksState: BankAccount[] = [];
+let banksSeededState = false;
 let settingsState: Settings = { ...DEFAULT_SETTINGS };
 let yearState = todayRef().y;
 let monthState = todayRef().m;
@@ -130,6 +158,7 @@ function persistLocalFallback(): void {
         entries: entriesState,
         templates: templatesState,
         banks: banksState,
+        banksSeeded: banksSeededState,
         settings: settingsState,
       }),
     );
@@ -142,6 +171,7 @@ function persistAll(): void {
   void idbSet(IDB_KEY_ENTRIES, entriesState);
   void idbSet(IDB_KEY_TEMPLATES, templatesState);
   void idbSet(IDB_KEY_BANKS, banksState);
+  void idbSet(IDB_KEY_BANKS_SEEDED, banksSeededState);
   void idbSet(IDB_KEY_SETTINGS, settingsState);
 }
 
@@ -167,8 +197,19 @@ function normalizeTags(raw: unknown): Tag[] {
   return out;
 }
 
+function createCashBank(): BankAccount {
+  return {
+    id: "cash",
+    name: "Cash",
+    balance: 0,
+    checkpointDate: currentDayKey(),
+    checkpointAt: Date.now(),
+  };
+}
+
 function normalizeBanks(raw: unknown): BankAccount[] {
   if (!Array.isArray(raw)) return [];
+  const fallbackDate = currentDayKey();
   const out: BankAccount[] = [];
   for (const item of raw) {
     if (!item || typeof item !== "object") continue;
@@ -182,10 +223,20 @@ function normalizeBanks(raw: unknown): BankAccount[] {
       typeof obj.id === "string" && obj.id.length > 0
         ? obj.id
         : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    const checkpointDate =
+      typeof obj.checkpointDate === "string" && parseDateKey(obj.checkpointDate)
+        ? obj.checkpointDate
+        : fallbackDate;
+    const checkpointAt =
+      typeof obj.checkpointAt === "number" && Number.isFinite(obj.checkpointAt)
+        ? obj.checkpointAt
+        : Date.now();
     out.push({
       id,
       name,
       balance: Math.round(balance * 100) / 100,
+      checkpointDate,
+      checkpointAt,
     });
   }
   return out;
@@ -340,6 +391,7 @@ export async function initStore(): Promise<void> {
   let rawEntries = await idbGet<unknown>(IDB_KEY_ENTRIES);
   let rawTemplates = await idbGet<unknown>(IDB_KEY_TEMPLATES);
   let rawBanks = await idbGet<unknown>(IDB_KEY_BANKS);
+  let rawBanksSeeded = await idbGet<boolean>(IDB_KEY_BANKS_SEEDED);
   let rawSettings = await idbGet<unknown>(IDB_KEY_SETTINGS);
 
   if (!rawTags && !rawEntries && !rawTemplates && !rawBanks && !rawSettings) {
@@ -351,12 +403,14 @@ export async function initStore(): Promise<void> {
           entries?: unknown;
           templates?: unknown;
           banks?: unknown;
+          banksSeeded?: boolean;
           settings?: unknown;
         };
         rawTags = parsed.tags ?? null;
         rawEntries = parsed.entries ?? null;
         rawTemplates = parsed.templates ?? null;
         rawBanks = parsed.banks ?? null;
+        rawBanksSeeded = parsed.banksSeeded ?? null;
         rawSettings = parsed.settings ?? null;
       }
     } catch {}
@@ -364,11 +418,25 @@ export async function initStore(): Promise<void> {
 
   tagsState = normalizeTags(rawTags);
   banksState = normalizeBanks(rawBanks);
+  if (!rawBanksSeeded) {
+    if (!banksState.some((b) => b.name.toLowerCase() === "cash")) {
+      banksState = [createCashBank(), ...banksState];
+    }
+    banksSeededState = true;
+  } else {
+    banksSeededState = true;
+  }
   const validTagIds = new Set(tagsState.map((t) => t.id));
   const validBankIds = new Set(banksState.map((b) => b.id));
   entriesState = normalizeEntries(rawEntries, validTagIds, validBankIds);
   templatesState = normalizeTemplates(rawTemplates, validTagIds, validBankIds);
   settingsState = normalizeSettings(rawSettings as Partial<Settings> | null);
+  if (
+    settingsState.defaultBankId !== null &&
+    !validBankIds.has(settingsState.defaultBankId)
+  ) {
+    settingsState = { ...settingsState, defaultBankId: null };
+  }
 
   applyTheme(settingsState.theme);
 
@@ -687,25 +755,57 @@ export const storeActions = {
       id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
       name: trimmed,
       balance: rounded,
+      checkpointDate: currentDayKey(),
+      checkpointAt: Date.now(),
     };
     banksState = [...banksState, bank];
     triggerFeedback(settingsState, "on");
     persistAll();
     notify();
   },
-  updateBank(id: string, patch: { name?: string; balance?: number }): void {
+  updateBank(
+    id: string,
+    patch: { name?: string; balance?: number; checkpointDate?: string },
+  ): void {
+    const today = currentDayKey();
     banksState = banksState.map((bank) => {
       if (bank.id !== id) return bank;
       const nextName =
         patch.name !== undefined
           ? patch.name.trim().slice(0, 40) || bank.name
           : bank.name;
-      const nextBalance =
-        patch.balance !== undefined && Number.isFinite(patch.balance)
-          ? Math.round(patch.balance * 100) / 100
-          : bank.balance;
-      return { ...bank, name: nextName, balance: nextBalance };
+      let nextBalance = bank.balance;
+      let nextDate = bank.checkpointDate;
+      let nextAt = bank.checkpointAt;
+
+      if (patch.balance !== undefined && Number.isFinite(patch.balance)) {
+        nextBalance = Math.round(patch.balance * 100) / 100;
+        nextDate = today;
+        nextAt = Date.now();
+      } else if (
+        patch.checkpointDate !== undefined &&
+        parseDateKey(patch.checkpointDate)
+      ) {
+        nextDate = patch.checkpointDate;
+        nextAt = patch.checkpointDate === today ? Date.now() : 0;
+      }
+
+      return {
+        ...bank,
+        name: nextName,
+        balance: nextBalance,
+        checkpointDate: nextDate,
+        checkpointAt: nextAt,
+      };
     });
+    persistAll();
+    notify();
+  },
+  setDefaultBank(id: string | null): void {
+    const validId =
+      id !== null && banksState.some((b) => b.id === id) ? id : null;
+    settingsState = { ...settingsState, defaultBankId: validId };
+    triggerFeedback(settingsState, "on");
     persistAll();
     notify();
   },
@@ -714,6 +814,7 @@ export const storeActions = {
     if (!target) return;
     const prevEntries = entriesState;
     const prevTemplates = templatesState;
+    const prevDefaultBankId = settingsState.defaultBankId;
     banksState = banksState.filter((b) => b.id !== id);
     entriesState = entriesState.map((e) =>
       e.bankId === id ? { ...e, bankId: null } : e,
@@ -721,6 +822,9 @@ export const storeActions = {
     templatesState = templatesState.map((t) =>
       t.bankId === id ? { ...t, bankId: null } : t,
     );
+    if (settingsState.defaultBankId === id) {
+      settingsState = { ...settingsState, defaultBankId: null };
+    }
     triggerFeedback(settingsState, "off");
     persistAll();
     notify();
@@ -731,6 +835,9 @@ export const storeActions = {
           banksState = [...banksState, target];
           entriesState = prevEntries;
           templatesState = prevTemplates;
+          if (prevDefaultBankId === target.id) {
+            settingsState = { ...settingsState, defaultBankId: target.id };
+          }
           persistAll();
           notify();
         }
@@ -888,7 +995,11 @@ export const storeActions = {
       entriesState = entries;
       templatesState = templates;
       banksState = banks;
-      settingsState = sets;
+      banksSeededState = true;
+      settingsState =
+        sets.defaultBankId !== null && !validBankIds.has(sets.defaultBankId)
+          ? { ...sets, defaultBankId: null }
+          : sets;
       selectedTagIdsState = [];
       filterModeState = "all";
       applyTheme(settingsState.theme);
@@ -905,7 +1016,8 @@ export const storeActions = {
     tagsState = [];
     entriesState = [];
     templatesState = [];
-    banksState = [];
+    banksState = [createCashBank()];
+    banksSeededState = true;
     settingsState = { ...DEFAULT_SETTINGS };
     selectedTagIdsState = [];
     filterModeState = "all";

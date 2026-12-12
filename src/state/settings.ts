@@ -9,6 +9,7 @@ export interface Settings {
   theme: ThemeName;
   chartVariant: ChartVariant;
   chartFrequency: ChartFrequency;
+  defaultBankId: string | null;
   sound: boolean;
   haptics: boolean;
 }
@@ -18,6 +19,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   chartVariant: "mid",
   chartFrequency: "month",
+  defaultBankId: null,
   sound: true,
   haptics: true,
 };
@@ -45,6 +47,10 @@ export function normalizeSettings(
       raw.chartFrequency === "year"
         ? raw.chartFrequency
         : DEFAULT_SETTINGS.chartFrequency,
+    defaultBankId:
+      typeof raw.defaultBankId === "string" && raw.defaultBankId.length > 0
+        ? raw.defaultBankId
+        : null,
     sound: typeof raw.sound === "boolean" ? raw.sound : DEFAULT_SETTINGS.sound,
     haptics:
       typeof raw.haptics === "boolean" ? raw.haptics : DEFAULT_SETTINGS.haptics,

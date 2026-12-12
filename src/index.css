@@ -1300,6 +1300,58 @@ button:focus-visible,
 .sh-bank-bal-input {
   height: 32px;
 }
+.sh-default-btn {
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  background: var(--cell-dim);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  flex: none;
+  transition:
+    background 0.1s,
+    color 0.1s,
+    border-color 0.1s;
+}
+.sh-default-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.sh-default-btn.on {
+  background: var(--text);
+  color: var(--bg);
+  border-color: var(--text);
+}
+.sh-bank-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 2px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.sh-bank-date-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sh-bank-date {
+  height: 24px;
+  padding: 0 6px;
+  background: var(--cell-dim);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11.5px;
+}
+.sh-bank-date:focus {
+  outline: 2px solid var(--text);
+}
+.sh-bank-cp {
+  font-variant-numeric: tabular-nums;
+}
 .sh-bank-total-row {
   margin-top: 6px;
   border-top: 1px solid var(--line);

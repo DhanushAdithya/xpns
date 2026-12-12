@@ -119,6 +119,7 @@ export function App() {
           month={ui.month}
           tags={ui.tags}
           banks={ui.banks}
+          defaultBankId={ui.settings.defaultBankId}
           templates={ui.templates}
           selectedTagIds={ui.selectedTagIds}
           filterMode={ui.filterMode}
@@ -143,6 +144,7 @@ export function App() {
         open={ui.sheet === "settings"}
         settings={ui.settings}
         tags={ui.tags}
+        banks={ui.banks}
         entries={ui.entries}
         onSet={ui.setSetting}
         onClose={() => ui.setSheet(null)}
@@ -167,10 +169,13 @@ export function App() {
       <BankSheet
         open={ui.sheet === "banks"}
         banks={ui.banks}
+        entries={ui.entries}
+        defaultBankId={ui.settings.defaultBankId}
         currency={ui.settings.currency}
         onClose={() => ui.setSheet(null)}
         onAdd={ui.addBank}
         onUpdate={ui.updateBank}
+        onSetDefault={ui.setDefaultBank}
         onDelete={ui.deleteBank}
       />
 
