@@ -3,6 +3,7 @@ import { Dropdown } from "./Menu";
 import { parseDateKey, toDateKey, todayRef } from "../state/dates";
 import { EARNED_COLOR, PALETTE, SPENT_COLOR } from "../state/palette";
 import type {
+  BankAccount,
   Entry,
   EntryKind,
   FilterMode,
@@ -10,6 +11,51 @@ import type {
   Template,
 } from "../state/store";
 import { formatMoney, monthNames, monthTitle } from "../ui/i18n";
+
+function BankDropdown(props: {
+  banks: BankAccount[];
+  selectedId: string | null;
+  onChange: (nextId: string | null) => void;
+}) {
+  const selected =
+    props.selectedId !== null
+      ? props.banks.find((b) => b.id === props.selectedId)
+      : undefined;
+
+  return (
+    <Dropdown
+      menuClass="xp-tag-menu"
+      label={<span class="dd-cur">{selected ? selected.name : "Bank"}</span>}
+    >
+      <button
+        type="button"
+        class={`dd-item${selected === undefined ? " on" : ""}`}
+        onClick={() => props.onChange(null)}
+      >
+        <span class="dd-name">None</span>
+        {selected === undefined && <span class="dd-check">✓</span>}
+      </button>
+      {props.banks.length === 0 ? (
+        <div class="dd-empty">No banks yet</div>
+      ) : (
+        props.banks.map((b) => {
+          const isSel = b.id === props.selectedId;
+          return (
+            <button
+              key={b.id}
+              type="button"
+              class={`dd-item${isSel ? " on" : ""}`}
+              onClick={() => props.onChange(b.id)}
+            >
+              <span class="dd-name">{b.name}</span>
+              {isSel && <span class="dd-check">✓</span>}
+            </button>
+          );
+        })
+      )}
+    </Dropdown>
+  );
+}
 
 function TagMultiDropdown(props: {
   tags: Tag[];
@@ -92,6 +138,7 @@ export function EntryList(props: {
   year: number;
   month: number;
   tags: Tag[];
+  banks: BankAccount[];
   templates: Template[];
   selectedTagIds: number[];
   filterMode: FilterMode;
@@ -105,18 +152,20 @@ export function EntryList(props: {
     date: string,
     label: string,
     tagIds: number[],
+    bankId: string | null,
   ) => void;
   onAddTemplate: (
     kind: EntryKind,
     amount: number,
     label: string,
     tagIds: number[],
+    bankId: string | null,
   ) => void;
   onDeleteTemplate: (id: string) => void;
   onUpdateEntry: (
     id: string,
     patch: Partial<
-      Pick<Entry, "kind" | "amount" | "date" | "label" | "tagIds">
+      Pick<Entry, "kind" | "amount" | "date" | "label" | "tagIds" | "bankId">
     >,
   ) => void;
   onDeleteEntry: (id: string) => void;
@@ -136,6 +185,7 @@ export function EntryList(props: {
   );
   const [labelInput, setLabelInput] = useState("");
   const [tagIdsInput, setTagIdsInput] = useState<number[]>([]);
+  const [bankIdInput, setBankIdInput] = useState<string | null>(null);
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editKind, setEditKind] = useState<EntryKind>("expense");
@@ -143,6 +193,7 @@ export function EntryList(props: {
   const [editDate, setEditDate] = useState("");
   const [editLabel, setEditLabel] = useState("");
   const [editTagIds, setEditTagIds] = useState<number[]>([]);
+  const [editBankId, setEditBankId] = useState<string | null>(null);
 
   useEffect(() => {
     setDateInput(defaultDateForView(props.year, props.month));
@@ -154,9 +205,23 @@ export function EntryList(props: {
     setEditTagIds((prev) => prev.filter((id) => valid.has(id)));
   }, [props.tags]);
 
+  useEffect(() => {
+    const valid = new Set(props.banks.map((b) => b.id));
+    if (bankIdInput !== null && !valid.has(bankIdInput)) {
+      setBankIdInput(null);
+    }
+    if (editBankId !== null && !valid.has(editBankId)) {
+      setEditBankId(null);
+    }
+  }, [props.banks, bankIdInput, editBankId]);
+
   const tagMap = useMemo(
     () => new Map(props.tags.map((t) => [t.id, t])),
     [props.tags],
+  );
+  const bankMap = useMemo(
+    () => new Map(props.banks.map((b) => [b.id, b])),
+    [props.banks],
   );
   const monthsShort = useMemo(() => monthNames(), []);
   const todayKey = toDateKey(today.y, today.m, today.d);
@@ -220,9 +285,16 @@ export function EntryList(props: {
     e.preventDefault();
     const val = parseFloat(amountInput);
     if (!Number.isFinite(val) || val <= 0) return;
-    props.onAddEntry(kind, val, dateInput, labelInput, tagIdsInput);
+    props.onAddEntry(
+      kind,
+      val,
+      dateInput,
+      labelInput,
+      tagIdsInput,
+      bankIdInput,
+    );
     if (saveAsTemplate) {
-      props.onAddTemplate(kind, val, labelInput, tagIdsInput);
+      props.onAddTemplate(kind, val, labelInput, tagIdsInput, bankIdInput);
     }
     const parsed = parseDateKey(dateInput);
     if (parsed && (parsed.y !== props.year || parsed.m !== props.month)) {
@@ -231,12 +303,20 @@ export function EntryList(props: {
     setAmountInput("");
     setLabelInput("");
     setTagIdsInput([]);
+    setBankIdInput(null);
     setSaveAsTemplate(false);
     setFormOpen(false);
   };
 
   const handleQuickAddTemplate = (tpl: Template) => {
-    props.onAddEntry(tpl.kind, tpl.amount, dateInput, tpl.label, tpl.tagIds);
+    props.onAddEntry(
+      tpl.kind,
+      tpl.amount,
+      dateInput,
+      tpl.label,
+      tpl.tagIds,
+      tpl.bankId,
+    );
     const parsed = parseDateKey(dateInput);
     if (parsed && (parsed.y !== props.year || parsed.m !== props.month)) {
       props.onSelectYearMonth(parsed.y, parsed.m);
@@ -250,6 +330,7 @@ export function EntryList(props: {
     setEditDate(item.date);
     setEditLabel(item.label);
     setEditTagIds(item.tagIds);
+    setEditBankId(item.bankId);
   };
 
   const saveEdit = (e: Event, id: string) => {
@@ -262,6 +343,7 @@ export function EntryList(props: {
       date: editDate,
       label: editLabel,
       tagIds: editTagIds,
+      bankId: editBankId,
     });
     const parsed = parseDateKey(editDate);
     if (parsed && (parsed.y !== props.year || parsed.m !== props.month)) {
@@ -513,6 +595,11 @@ export function EntryList(props: {
               selectedIds={tagIdsInput}
               onChange={setTagIdsInput}
             />
+            <BankDropdown
+              banks={props.banks}
+              selectedId={bankIdInput}
+              onChange={setBankIdInput}
+            />
             <button
               type="button"
               class={`xp-tpl-toggle${saveAsTemplate ? " on" : ""}`}
@@ -569,6 +656,8 @@ export function EntryList(props: {
                   const itemTags = item.tagIds
                     .map((tid) => tagMap.get(tid))
                     .filter((t): t is Tag => Boolean(t));
+                  const itemBank =
+                    item.bankId !== null ? bankMap.get(item.bankId) : undefined;
                   const dotColor = itemTags[0]
                     ? PALETTE[itemTags[0].color]
                     : item.kind === "income"
@@ -650,6 +739,11 @@ export function EntryList(props: {
                             selectedIds={editTagIds}
                             onChange={setEditTagIds}
                           />
+                          <BankDropdown
+                            banks={props.banks}
+                            selectedId={editBankId}
+                            onChange={setEditBankId}
+                          />
                           <button
                             type="submit"
                             class="sh-btn-add xp-add-btn"
@@ -690,8 +784,11 @@ export function EntryList(props: {
                             itemTags.map((t) => t.name).join(", ") ||
                             (item.kind === "income" ? "Earned" : "Spent")}
                         </span>
-                        {itemTags.length > 0 && (
+                        {(itemTags.length > 0 || itemBank) && (
                           <span class="xp-row-tags">
+                            {itemBank && (
+                              <span class="xp-row-bank">{itemBank.name}</span>
+                            )}
                             {itemTags.map((t) => (
                               <span key={t.id} class="xp-row-tag">
                                 <span

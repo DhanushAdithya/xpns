@@ -24,6 +24,7 @@ export interface Entry {
   amount: number;
   label: string;
   tagIds: number[];
+  bankId: string | null;
   date: string;
   createdAt: number;
 }
@@ -34,9 +35,16 @@ export interface Template {
   amount: number;
   label: string;
   tagIds: number[];
+  bankId: string | null;
 }
 
-export type SheetKind = "settings" | "tags" | null;
+export interface BankAccount {
+  id: string;
+  name: string;
+  balance: number;
+}
+
+export type SheetKind = "settings" | "tags" | "banks" | null;
 export type FilterMode = "all" | "tags";
 
 export interface ToastAction {
@@ -59,11 +67,13 @@ const LS_KEY = "xpns_data_v1";
 const IDB_KEY_TAGS = "tags";
 const IDB_KEY_ENTRIES = "entries";
 const IDB_KEY_TEMPLATES = "templates";
+const IDB_KEY_BANKS = "banks";
 const IDB_KEY_SETTINGS = "settings";
 
 let tagsState: Tag[] = [];
 let entriesState: Entry[] = [];
 let templatesState: Template[] = [];
+let banksState: BankAccount[] = [];
 let settingsState: Settings = { ...DEFAULT_SETTINGS };
 let yearState = todayRef().y;
 let monthState = todayRef().m;
@@ -112,6 +122,7 @@ function persistLocalFallback(): void {
         tags: tagsState,
         entries: entriesState,
         templates: templatesState,
+        banks: banksState,
         settings: settingsState,
       }),
     );
@@ -123,6 +134,7 @@ function persistAll(): void {
   void idbSet(IDB_KEY_TAGS, tagsState);
   void idbSet(IDB_KEY_ENTRIES, entriesState);
   void idbSet(IDB_KEY_TEMPLATES, templatesState);
+  void idbSet(IDB_KEY_BANKS, banksState);
   void idbSet(IDB_KEY_SETTINGS, settingsState);
 }
 
@@ -144,6 +156,30 @@ function normalizeTags(raw: unknown): Tag[] {
         : 0;
     seen.add(id);
     out.push({ id, name, color });
+  }
+  return out;
+}
+
+function normalizeBanks(raw: unknown): BankAccount[] {
+  if (!Array.isArray(raw)) return [];
+  const out: BankAccount[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Partial<BankAccount>;
+    const name =
+      typeof obj.name === "string" ? obj.name.trim().slice(0, 40) : "";
+    if (!name) continue;
+    const balance = Number(obj.balance);
+    if (!Number.isFinite(balance)) continue;
+    const id =
+      typeof obj.id === "string" && obj.id.length > 0
+        ? obj.id
+        : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    out.push({
+      id,
+      name,
+      balance: Math.round(balance * 100) / 100,
+    });
   }
   return out;
 }
@@ -175,7 +211,11 @@ function normalizeTagIds(
   return [];
 }
 
-function normalizeEntries(raw: unknown, validTagIds: Set<number>): Entry[] {
+function normalizeEntries(
+  raw: unknown,
+  validTagIds: Set<number>,
+  validBankIds: Set<string>,
+): Entry[] {
   if (!Array.isArray(raw)) return [];
   const out: Entry[] = [];
   for (const item of raw) {
@@ -193,6 +233,10 @@ function normalizeEntries(raw: unknown, validTagIds: Set<number>): Entry[] {
     const label =
       typeof obj.label === "string" ? obj.label.trim().slice(0, 120) : "";
     const tagIds = normalizeTagIds(obj.tagIds, obj.tagId, validTagIds);
+    const bankId =
+      typeof obj.bankId === "string" && validBankIds.has(obj.bankId)
+        ? obj.bankId
+        : null;
     const createdAt =
       typeof obj.createdAt === "number" && Number.isFinite(obj.createdAt)
         ? obj.createdAt
@@ -203,6 +247,7 @@ function normalizeEntries(raw: unknown, validTagIds: Set<number>): Entry[] {
       amount: Math.round(amount * 100) / 100,
       label,
       tagIds,
+      bankId,
       date,
       createdAt,
     });
@@ -213,6 +258,7 @@ function normalizeEntries(raw: unknown, validTagIds: Set<number>): Entry[] {
 function normalizeTemplates(
   raw: unknown,
   validTagIds: Set<number>,
+  validBankIds: Set<string>,
 ): Template[] {
   if (!Array.isArray(raw)) return [];
   const out: Template[] = [];
@@ -229,12 +275,17 @@ function normalizeTemplates(
     const label =
       typeof obj.label === "string" ? obj.label.trim().slice(0, 120) : "";
     const tagIds = normalizeTagIds(obj.tagIds, null, validTagIds);
+    const bankId =
+      typeof obj.bankId === "string" && validBankIds.has(obj.bankId)
+        ? obj.bankId
+        : null;
     out.push({
       id,
       kind,
       amount: Math.round(amount * 100) / 100,
       label,
       tagIds,
+      bankId,
     });
   }
   return out;
@@ -281,9 +332,10 @@ export async function initStore(): Promise<void> {
   let rawTags = await idbGet<unknown>(IDB_KEY_TAGS);
   let rawEntries = await idbGet<unknown>(IDB_KEY_ENTRIES);
   let rawTemplates = await idbGet<unknown>(IDB_KEY_TEMPLATES);
+  let rawBanks = await idbGet<unknown>(IDB_KEY_BANKS);
   let rawSettings = await idbGet<unknown>(IDB_KEY_SETTINGS);
 
-  if (!rawTags && !rawEntries && !rawTemplates && !rawSettings) {
+  if (!rawTags && !rawEntries && !rawTemplates && !rawBanks && !rawSettings) {
     try {
       const lsRaw = localStorage.getItem(LS_KEY);
       if (lsRaw) {
@@ -291,20 +343,24 @@ export async function initStore(): Promise<void> {
           tags?: unknown;
           entries?: unknown;
           templates?: unknown;
+          banks?: unknown;
           settings?: unknown;
         };
         rawTags = parsed.tags ?? null;
         rawEntries = parsed.entries ?? null;
         rawTemplates = parsed.templates ?? null;
+        rawBanks = parsed.banks ?? null;
         rawSettings = parsed.settings ?? null;
       }
     } catch {}
   }
 
   tagsState = normalizeTags(rawTags);
+  banksState = normalizeBanks(rawBanks);
   const validTagIds = new Set(tagsState.map((t) => t.id));
-  entriesState = normalizeEntries(rawEntries, validTagIds);
-  templatesState = normalizeTemplates(rawTemplates, validTagIds);
+  const validBankIds = new Set(banksState.map((b) => b.id));
+  entriesState = normalizeEntries(rawEntries, validTagIds, validBankIds);
+  templatesState = normalizeTemplates(rawTemplates, validTagIds, validBankIds);
   settingsState = normalizeSettings(rawSettings as Partial<Settings> | null);
 
   applyTheme(settingsState.theme);
@@ -420,6 +476,7 @@ export const storeActions = {
     date: string,
     label: string,
     tagIds: number[],
+    bankId: string | null = null,
   ): Entry | null {
     const rounded = Math.round(amount * 100) / 100;
     if (!Number.isFinite(rounded) || rounded <= 0) return null;
@@ -429,6 +486,10 @@ export const storeActions = {
     const cleanTagIds = Array.from(
       new Set(tagIds.filter((id) => validSet.has(id))),
     );
+    const validBankId =
+      bankId !== null && banksState.some((b) => b.id === bankId)
+        ? bankId
+        : null;
 
     const item: Entry = {
       id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
@@ -436,6 +497,7 @@ export const storeActions = {
       amount: rounded,
       label: label.trim().slice(0, 120),
       tagIds: cleanTagIds,
+      bankId: validBankId,
       date,
       createdAt: Date.now(),
     };
@@ -448,10 +510,11 @@ export const storeActions = {
   updateEntry(
     id: string,
     patch: Partial<
-      Pick<Entry, "kind" | "amount" | "date" | "label" | "tagIds">
+      Pick<Entry, "kind" | "amount" | "date" | "label" | "tagIds" | "bankId">
     >,
   ): void {
     const validSet = new Set(tagsState.map((t) => t.id));
+    const validBanks = new Set(banksState.map((b) => b.id));
     entriesState = entriesState.map((entry) => {
       if (entry.id !== id) return entry;
       const nextKind: EntryKind =
@@ -473,6 +536,12 @@ export const storeActions = {
         patch.tagIds !== undefined
           ? Array.from(new Set(patch.tagIds.filter((tid) => validSet.has(tid))))
           : entry.tagIds;
+      const nextBankId =
+        patch.bankId !== undefined
+          ? patch.bankId !== null && validBanks.has(patch.bankId)
+            ? patch.bankId
+            : null
+          : entry.bankId;
       return {
         ...entry,
         kind: nextKind,
@@ -480,6 +549,7 @@ export const storeActions = {
         date: nextDate,
         label: nextLabel,
         tagIds: nextTagIds,
+        bankId: nextBankId,
       };
     });
     triggerFeedback(settingsState, "on");
@@ -509,6 +579,7 @@ export const storeActions = {
     amount: number,
     label: string,
     tagIds: number[],
+    bankId: string | null = null,
   ): void {
     const rounded = Math.round(amount * 100) / 100;
     if (!Number.isFinite(rounded) || rounded <= 0) return;
@@ -517,12 +588,17 @@ export const storeActions = {
     const cleanTagIds = Array.from(
       new Set(tagIds.filter((id) => validSet.has(id))),
     ).sort((a, b) => a - b);
+    const validBankId =
+      bankId !== null && banksState.some((b) => b.id === bankId)
+        ? bankId
+        : null;
 
     const exists = templatesState.some(
       (t) =>
         t.kind === kind &&
         t.amount === rounded &&
         t.label === cleanLabel &&
+        t.bankId === validBankId &&
         t.tagIds.length === cleanTagIds.length &&
         t.tagIds.every((id, idx) => id === cleanTagIds[idx]),
     );
@@ -535,6 +611,7 @@ export const storeActions = {
         amount: rounded,
         label: cleanLabel,
         tagIds: cleanTagIds,
+        bankId: validBankId,
       },
       ...templatesState,
     ];
@@ -553,6 +630,66 @@ export const storeActions = {
       onClick: () => {
         if (!templatesState.some((t) => t.id === target.id)) {
           templatesState = [target, ...templatesState];
+          persistAll();
+          notify();
+        }
+      },
+    });
+  },
+  addBank(name: string, balance: number): void {
+    const trimmed = name.trim().slice(0, 40);
+    if (!trimmed) return;
+    const rounded = Number.isFinite(balance)
+      ? Math.round(balance * 100) / 100
+      : 0;
+    const bank: BankAccount = {
+      id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+      name: trimmed,
+      balance: rounded,
+    };
+    banksState = [...banksState, bank];
+    triggerFeedback(settingsState, "on");
+    persistAll();
+    notify();
+  },
+  updateBank(id: string, patch: { name?: string; balance?: number }): void {
+    banksState = banksState.map((bank) => {
+      if (bank.id !== id) return bank;
+      const nextName =
+        patch.name !== undefined
+          ? patch.name.trim().slice(0, 40) || bank.name
+          : bank.name;
+      const nextBalance =
+        patch.balance !== undefined && Number.isFinite(patch.balance)
+          ? Math.round(patch.balance * 100) / 100
+          : bank.balance;
+      return { ...bank, name: nextName, balance: nextBalance };
+    });
+    persistAll();
+    notify();
+  },
+  deleteBank(id: string): void {
+    const target = banksState.find((b) => b.id === id);
+    if (!target) return;
+    const prevEntries = entriesState;
+    const prevTemplates = templatesState;
+    banksState = banksState.filter((b) => b.id !== id);
+    entriesState = entriesState.map((e) =>
+      e.bankId === id ? { ...e, bankId: null } : e,
+    );
+    templatesState = templatesState.map((t) =>
+      t.bankId === id ? { ...t, bankId: null } : t,
+    );
+    triggerFeedback(settingsState, "off");
+    persistAll();
+    notify();
+    showToast(`Deleted "${target.name}"`, {
+      label: "Undo",
+      onClick: () => {
+        if (!banksState.some((b) => b.id === target.id)) {
+          banksState = [...banksState, target];
+          entriesState = prevEntries;
+          templatesState = prevTemplates;
           persistAll();
           notify();
         }
@@ -652,6 +789,7 @@ export const storeActions = {
         tags: tagsState,
         entries: entriesState,
         templates: templatesState,
+        banks: banksState,
         settings: settingsState,
       },
       null,
@@ -660,7 +798,8 @@ export const storeActions = {
   },
   exportCsv(): string {
     const tagMap = new Map(tagsState.map((t) => [t.id, t.name]));
-    const rows = ["date,type,tag,amount,label"];
+    const bankMap = new Map(banksState.map((b) => [b.id, b.name]));
+    const rows = ["date,type,tag,bank,amount,label"];
     const sorted = [...entriesState].sort((a, b) =>
       b.date.localeCompare(a.date),
     );
@@ -670,9 +809,13 @@ export const storeActions = {
         .filter((n): n is string => Boolean(n))
         .join("; ")
         .replace(/"/g, '""');
+      const bankName =
+        e.bankId !== null
+          ? (bankMap.get(e.bankId) ?? "").replace(/"/g, '""')
+          : "";
       const label = e.label.replace(/"/g, '""');
       rows.push(
-        `${e.date},${e.kind},"${tagNames}",${e.amount.toFixed(2)},"${label}"`,
+        `${e.date},${e.kind},"${tagNames}","${bankName}",${e.amount.toFixed(2)},"${label}"`,
       );
     }
     return rows.join("\n");
@@ -683,19 +826,27 @@ export const storeActions = {
         tags?: unknown;
         entries?: unknown;
         templates?: unknown;
+        banks?: unknown;
         settings?: unknown;
       };
       if (!parsed || typeof parsed !== "object") return false;
       const tags = normalizeTags(parsed.tags);
+      const banks = normalizeBanks(parsed.banks);
       const validIds = new Set(tags.map((t) => t.id));
-      const entries = normalizeEntries(parsed.entries, validIds);
-      const templates = normalizeTemplates(parsed.templates, validIds);
+      const validBankIds = new Set(banks.map((b) => b.id));
+      const entries = normalizeEntries(parsed.entries, validIds, validBankIds);
+      const templates = normalizeTemplates(
+        parsed.templates,
+        validIds,
+        validBankIds,
+      );
       const sets = parsed.settings
         ? normalizeSettings(parsed.settings as Partial<Settings>)
         : settingsState;
       tagsState = tags;
       entriesState = entries;
       templatesState = templates;
+      banksState = banks;
       settingsState = sets;
       selectedTagIdsState = [];
       filterModeState = "all";
@@ -713,6 +864,7 @@ export const storeActions = {
     tagsState = [];
     entriesState = [];
     templatesState = [];
+    banksState = [];
     settingsState = { ...DEFAULT_SETTINGS };
     selectedTagIdsState = [];
     filterModeState = "all";
@@ -750,6 +902,7 @@ export function useStore() {
     tags: tagsState,
     entries: entriesState,
     templates: templatesState,
+    banks: banksState,
     settings: settingsState,
     year: yearState,
     month: monthState,

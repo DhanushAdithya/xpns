@@ -1,0 +1,181 @@
+import { useMemo, useState } from "preact/hooks";
+import type { BankAccount } from "../state/store";
+import { formatMoney } from "../ui/i18n";
+
+export function BankSheet(props: {
+  open: boolean;
+  banks: BankAccount[];
+  currency: string;
+  onClose: () => void;
+  onAdd: (name: string, balance: number) => void;
+  onUpdate: (id: string, patch: { name?: string; balance?: number }) => void;
+  onDelete: (id: string) => void;
+}) {
+  if (!props.open) return null;
+
+  const [newName, setNewName] = useState("");
+  const [newBalance, setNewBalance] = useState("");
+
+  const totalBalance = useMemo(
+    () => props.banks.reduce((sum, b) => sum + b.balance, 0),
+    [props.banks],
+  );
+
+  const handleCreate = (e?: Event) => {
+    e?.preventDefault();
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    const val = newBalance.trim() === "" ? 0 : parseFloat(newBalance);
+    props.onAdd(trimmed, Number.isFinite(val) ? val : 0);
+    setNewName("");
+    setNewBalance("");
+  };
+
+  return (
+    <>
+      <div class="ovl" onClick={props.onClose} />
+      <div
+        class="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Bank Balances"
+      >
+        <div class="sh-head">
+          <b>Banks</b>
+          <button
+            type="button"
+            class="icon-btn"
+            aria-label="Close"
+            onClick={props.onClose}
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="sh-body">
+          <form class="sh-new-form" onSubmit={handleCreate}>
+            <div class="sh-new-row">
+              <input
+                type="text"
+                class="sh-input"
+                placeholder="Bank name or label..."
+                maxLength={40}
+                aria-label="Bank name"
+                value={newName}
+                onInput={(e) =>
+                  setNewName((e.target as HTMLInputElement).value)
+                }
+                autoFocus
+              />
+              <div class="xp-amount-wrap sh-bank-bal-wrap">
+                <span class="xp-curr">{props.currency}</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  inputMode="decimal"
+                  class="sh-input xp-amount-input"
+                  placeholder="0.00"
+                  aria-label="Bank balance"
+                  value={newBalance}
+                  onInput={(e) =>
+                    setNewBalance((e.target as HTMLInputElement).value)
+                  }
+                />
+              </div>
+              <button
+                type="submit"
+                class="sh-btn-add"
+                disabled={!newName.trim()}
+              >
+                Add
+              </button>
+            </div>
+          </form>
+
+          <div class="sh-groups-list">
+            {props.banks.length === 0 ? (
+              <div class="sh-empty">
+                No banks yet. Add a bank or account above.
+              </div>
+            ) : (
+              props.banks.map((b) => (
+                <div key={b.id} class="sh-group-card">
+                  <div class="sh-group-row">
+                    <input
+                      type="text"
+                      class="sh-input-name"
+                      value={b.name}
+                      maxLength={40}
+                      aria-label={`Bank name for ${b.name}`}
+                      onChange={(e) => {
+                        const v = (e.target as HTMLInputElement).value.trim();
+                        if (v) props.onUpdate(b.id, { name: v });
+                      }}
+                    />
+                    <div class="xp-amount-wrap sh-bank-bal-row">
+                      <span class="xp-curr">{props.currency}</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        inputMode="decimal"
+                        class="sh-input xp-amount-input sh-bank-bal-input"
+                        aria-label={`Balance for ${b.name}`}
+                        value={b.balance}
+                        onChange={(e) => {
+                          const v = parseFloat(
+                            (e.target as HTMLInputElement).value,
+                          );
+                          props.onUpdate(b.id, {
+                            balance: Number.isFinite(v) ? v : 0,
+                          });
+                        }}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      class="sh-icon-act sh-del"
+                      aria-label={`Delete ${b.name}`}
+                      title="Delete bank"
+                      onClick={() => props.onDelete(b.id)}
+                    >
+                      <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div class="sh-row sh-last sh-bank-total-row">
+            <span>Total</span>
+            <b class="sh-bank-total-val">
+              {formatMoney(totalBalance, props.currency)}
+            </b>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

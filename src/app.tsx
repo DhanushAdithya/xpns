@@ -7,6 +7,7 @@ import { MonthTabs } from "./components/MonthTabs";
 import { EntryList } from "./components/EntryList";
 import { SettingsSheet } from "./components/SettingsSheet";
 import { TagSheet } from "./components/TagSheet";
+import { BankSheet } from "./components/BankSheet";
 import { Toast } from "./components/Toast";
 import { useStore } from "./state/store";
 
@@ -17,6 +18,7 @@ export function App() {
   return (
     <>
       <Header
+        onBanks={() => ui.setSheet(ui.sheet === "banks" ? null : "banks")}
         onGear={() => ui.setSheet(ui.sheet === "settings" ? null : "settings")}
       />
 
@@ -116,6 +118,7 @@ export function App() {
           year={ui.year}
           month={ui.month}
           tags={ui.tags}
+          banks={ui.banks}
           templates={ui.templates}
           selectedTagIds={ui.selectedTagIds}
           filterMode={ui.filterMode}
@@ -158,6 +161,16 @@ export function App() {
         onUpdate={ui.updateTag}
         onDelete={ui.deleteTag}
         onReorder={ui.reorderTag}
+      />
+
+      <BankSheet
+        open={ui.sheet === "banks"}
+        banks={ui.banks}
+        currency={ui.settings.currency}
+        onClose={() => ui.setSheet(null)}
+        onAdd={ui.addBank}
+        onUpdate={ui.updateBank}
+        onDelete={ui.deleteBank}
       />
 
       <Toast toast={ui.toast} onDismiss={ui.dismissToast} />

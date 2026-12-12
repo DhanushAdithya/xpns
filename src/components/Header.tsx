@@ -1,4 +1,4 @@
-export function Header(props: { onGear: () => void }) {
+export function Header(props: { onBanks: () => void; onGear: () => void }) {
   return (
     <header class="hdr">
       <div class="hdr-in">
@@ -6,6 +6,29 @@ export function Header(props: { onGear: () => void }) {
           xpns
         </a>
         <div class="hdr-actions">
+          <button
+            type="button"
+            class="icon-btn"
+            aria-label="Bank balances"
+            title="Bank balances"
+            onClick={props.onBanks}
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="2" y="6" width="20" height="12" />
+              <circle cx="12" cy="12" r="2.5" />
+              <path d="M6 12h.01M18 12h.01" />
+            </svg>
+          </button>
           <button
             type="button"
             class="icon-btn"

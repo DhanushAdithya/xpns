@@ -773,6 +773,17 @@ button:focus-visible,
   padding: 1px 6px;
   white-space: nowrap;
 }
+.xp-row-bank {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 1px 6px;
+  white-space: nowrap;
+}
 .xp-tag-dot {
   width: 6px;
   height: 6px;
@@ -1237,4 +1248,22 @@ button:focus-visible,
   text-align: center;
   color: var(--muted);
   font-size: 13.5px;
+}
+.sh-bank-bal-wrap {
+  flex: 0 0 118px;
+}
+.sh-bank-bal-row {
+  flex: 0 0 120px;
+}
+.sh-bank-bal-input {
+  height: 32px;
+}
+.sh-bank-total-row {
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+  font-weight: 700;
+}
+.sh-bank-total-val {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
 }
