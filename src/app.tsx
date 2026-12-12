@@ -8,6 +8,7 @@ import { EntryList } from "./components/EntryList";
 import { SettingsSheet } from "./components/SettingsSheet";
 import { TagSheet } from "./components/TagSheet";
 import { BankSheet } from "./components/BankSheet";
+import { SearchSheet } from "./components/SearchSheet";
 import { Toast } from "./components/Toast";
 import { useStore } from "./state/store";
 
@@ -18,6 +19,7 @@ export function App() {
   return (
     <>
       <Header
+        onSearch={() => ui.setSheet(ui.sheet === "search" ? null : "search")}
         onBanks={() => ui.setSheet(ui.sheet === "banks" ? null : "banks")}
         onGear={() => ui.setSheet(ui.sheet === "settings" ? null : "settings")}
       />
@@ -177,6 +179,20 @@ export function App() {
         onUpdate={ui.updateBank}
         onSetDefault={ui.setDefaultBank}
         onDelete={ui.deleteBank}
+      />
+
+      <SearchSheet
+        open={ui.sheet === "search"}
+        entries={ui.entries}
+        tags={ui.tags}
+        banks={ui.banks}
+        currency={ui.settings.currency}
+        onClose={() => ui.setSheet(null)}
+        onSelectYearMonth={(y, m) => {
+          ui.setYear(y);
+          ui.setMonth(m);
+        }}
+        onDeleteEntry={ui.deleteEntry}
       />
 
       <Toast toast={ui.toast} onDismiss={ui.dismissToast} />

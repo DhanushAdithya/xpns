@@ -443,9 +443,9 @@ button:focus-visible,
   z-index: 9;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
   margin-inline: -16px;
-  padding: 8px 16px;
+  padding: 10px 16px;
   background: color-mix(in srgb, var(--bg) 90%, transparent);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--line);
@@ -468,7 +468,7 @@ button:focus-visible,
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 6px 12px;
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
 }
@@ -776,8 +776,9 @@ button:focus-visible,
   flex: 1;
   min-width: 0;
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
 }
 .xp-row-clickable {
   cursor: pointer;
@@ -793,9 +794,8 @@ button:focus-visible,
 .xp-row-note {
   font-size: 13.5px;
   font-weight: 550;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .xp-row-tags {
   display: inline-flex;
@@ -1360,4 +1360,87 @@ button:focus-visible,
 .sh-bank-total-val {
   font-size: 15px;
   font-variant-numeric: tabular-nums;
+}
+
+.notes-search-wrap {
+  padding-block: 10px 6px;
+}
+.notes-search-input {
+  width: 100%;
+}
+.xp-search-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 6px;
+}
+.xp-search-filters .dd-btn {
+  height: 30px;
+  padding: 0 9px;
+  font-size: 12.5px;
+}
+.xp-search-clear {
+  height: 30px;
+  padding: 0 9px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  background: var(--cell-dim);
+}
+.xp-search-clear:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.xp-search-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.xp-search-totals {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+}
+.notes-list {
+  padding-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.notes-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  background: var(--cell-dim);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background 0.1s,
+    border-color 0.1s;
+}
+.notes-item:hover {
+  background: var(--hover);
+  border-color: var(--text);
+}
+.notes-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.notes-item-date {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  overflow-wrap: anywhere;
 }
