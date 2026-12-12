@@ -49,6 +49,7 @@ export function MidChart(props: {
     const buckets: ChartBucket[] = [];
 
     const addToBucket = (b: ChartBucket, e: Entry) => {
+      if (e.kind === "transfer") return;
       if (e.kind === "income") {
         b.earned += e.amount;
       } else {

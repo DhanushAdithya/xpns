@@ -54,8 +54,12 @@ export function SearchSheet(props: {
     return [...props.entries]
       .filter((e) => {
         if (bankSet) {
-          const entryBankKey = e.bankId ?? NONE_KEY;
-          if (!bankSet.has(entryBankKey)) return false;
+          const matchesFrom = bankSet.has(e.bankId ?? NONE_KEY);
+          const matchesTo =
+            e.kind === "transfer" &&
+            e.toBankId !== null &&
+            bankSet.has(e.toBankId);
+          if (!matchesFrom && !matchesTo) return false;
         }
         if (tagSet) {
           if (e.tagIds.length === 0) {
@@ -84,7 +88,7 @@ export function SearchSheet(props: {
     let spent = 0;
     for (const e of results) {
       if (e.kind === "income") earned += e.amount;
-      else spent += e.amount;
+      else if (e.kind === "expense") spent += e.amount;
     }
     return { earned, spent };
   }, [results]);
@@ -302,6 +306,14 @@ export function SearchSheet(props: {
                   .filter((t): t is Tag => Boolean(t));
                 const itemBank =
                   item.bankId !== null ? bankMap.get(item.bankId) : undefined;
+                const itemToBank =
+                  item.kind === "transfer" && item.toBankId !== null
+                    ? bankMap.get(item.toBankId)
+                    : undefined;
+                const isTransfer = item.kind === "transfer";
+                const bankLabel = isTransfer
+                  ? `${itemBank?.name ?? "None"} → ${itemToBank?.name ?? "None"}`
+                  : itemBank?.name;
 
                 return (
                   <div
@@ -328,13 +340,15 @@ export function SearchSheet(props: {
                     <div class="notes-item-head">
                       <span class="notes-item-date">
                         {item.label ||
-                          itemTags.map((t) => t.name).join(", ") ||
-                          (item.kind === "income" ? "Earned" : "Spent")}
+                          (isTransfer
+                            ? bankLabel
+                            : itemTags.map((t) => t.name).join(", ") ||
+                              (item.kind === "income" ? "Earned" : "Spent"))}
                       </span>
                       <span
-                        class={`xp-row-amt ${item.kind === "income" ? "pos" : "neg"}`}
+                        class={`xp-row-amt ${isTransfer ? "xfer" : item.kind === "income" ? "pos" : "neg"}`}
                       >
-                        {item.kind === "income" ? "+" : "-"}
+                        {isTransfer ? "⇄ " : item.kind === "income" ? "+" : "-"}
                         {formatMoney(item.amount, props.currency)}
                       </span>
                     </div>
@@ -343,8 +357,8 @@ export function SearchSheet(props: {
                         <span class="sh-sub" style={{ marginTop: 0 }}>
                           {dateLabel}
                         </span>
-                        {itemBank && (
-                          <span class="xp-row-bank">{itemBank.name}</span>
+                        {bankLabel && (
+                          <span class="xp-row-bank">{bankLabel}</span>
                         )}
                         {itemTags.map((t) => (
                           <span key={t.id} class="xp-row-tag">

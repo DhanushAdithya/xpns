@@ -16,30 +16,43 @@ import { formatMoney, monthNames, monthTitle } from "../ui/i18n";
 function BankDropdown(props: {
   banks: BankAccount[];
   selectedId: string | null;
+  placeholder?: string;
+  excludeId?: string | null;
+  allowNone?: boolean;
   onChange: (nextId: string | null) => void;
 }) {
+  const available =
+    props.excludeId !== undefined && props.excludeId !== null
+      ? props.banks.filter((b) => b.id !== props.excludeId)
+      : props.banks;
   const selected =
     props.selectedId !== null
-      ? props.banks.find((b) => b.id === props.selectedId)
+      ? available.find((b) => b.id === props.selectedId)
       : undefined;
 
   return (
     <Dropdown
       menuClass="xp-tag-menu"
-      label={<span class="dd-cur">{selected ? selected.name : "Bank"}</span>}
+      label={
+        <span class="dd-cur">
+          {selected ? selected.name : (props.placeholder ?? "Bank")}
+        </span>
+      }
     >
-      <button
-        type="button"
-        class={`dd-item${selected === undefined ? " on" : ""}`}
-        onClick={() => props.onChange(null)}
-      >
-        <span class="dd-name">None</span>
-        {selected === undefined && <span class="dd-check">✓</span>}
-      </button>
-      {props.banks.length === 0 ? (
-        <div class="dd-empty">No banks yet</div>
+      {props.allowNone !== false && (
+        <button
+          type="button"
+          class={`dd-item${selected === undefined ? " on" : ""}`}
+          onClick={() => props.onChange(null)}
+        >
+          <span class="dd-name">None</span>
+          {selected === undefined && <span class="dd-check">✓</span>}
+        </button>
+      )}
+      {available.length === 0 ? (
+        <div class="dd-empty">No banks available</div>
       ) : (
-        props.banks.map((b) => {
+        available.map((b) => {
           const isSel = b.id === props.selectedId;
           return (
             <button
@@ -155,6 +168,7 @@ export function EntryList(props: {
     label: string,
     tagIds: number[],
     bankId: string | null,
+    toBankId?: string | null,
   ) => void;
   onAddTemplate: (
     kind: EntryKind,
@@ -162,15 +176,30 @@ export function EntryList(props: {
     label: string,
     tagIds: number[],
     bankId: string | null,
+    toBankId?: string | null,
   ) => void;
   onDeleteTemplate: (id: string) => void;
   onUpdateEntry: (
     id: string,
     patch: Partial<
-      Pick<Entry, "kind" | "amount" | "date" | "label" | "tagIds" | "bankId">
+      Pick<
+        Entry,
+        "kind" | "amount" | "date" | "label" | "tagIds" | "bankId" | "toBankId"
+      >
     >,
   ) => void;
   onBulkUpdateEntries: (ids: string[], patch: BulkEntryPatch) => void;
+  onMergeEntriesAsTransfer: (
+    ids: [string, string],
+    data: {
+      amount: number;
+      date: string;
+      label: string;
+      bankId: string | null;
+      toBankId: string | null;
+      tagIds: number[];
+    },
+  ) => void;
   onDeleteEntry: (id: string) => void;
   onSelectYearMonth: (y: number, m: number) => void;
 }) {
@@ -191,7 +220,9 @@ export function EntryList(props: {
   const [bankIdInput, setBankIdInput] = useState<string | null>(
     props.defaultBankId,
   );
+  const [toBankIdInput, setToBankIdInput] = useState<string | null>(null);
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
+
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editKind, setEditKind] = useState<EntryKind>("expense");
   const [editAmount, setEditAmount] = useState("");
@@ -199,18 +230,31 @@ export function EntryList(props: {
   const [editLabel, setEditLabel] = useState("");
   const [editTagIds, setEditTagIds] = useState<number[]>([]);
   const [editBankId, setEditBankId] = useState<string | null>(null);
+  const [editToBankId, setEditToBankId] = useState<string | null>(null);
+
   const [bulkMode, setBulkMode] = useState(false);
   const [selectedEntryIds, setSelectedEntryIds] = useState<string[]>([]);
-  const [bulkKind, setBulkKind] = useState<"keep" | EntryKind>("keep");
+  const [bulkKind, setBulkKind] = useState<"keep" | "expense" | "income">(
+    "keep",
+  );
   const [bulkDate, setBulkDate] = useState("");
   const [bulkTagsMode, setBulkTagsMode] = useState<"keep" | "set">("keep");
   const [bulkTagIds, setBulkTagIds] = useState<number[]>([]);
   const [bulkBankMode, setBulkBankMode] = useState<"keep" | "set">("keep");
   const [bulkBankId, setBulkBankId] = useState<string | null>(null);
 
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [mergeFromBankId, setMergeFromBankId] = useState<string | null>(null);
+  const [mergeToBankId, setMergeToBankId] = useState<string | null>(null);
+  const [mergeAmount, setMergeAmount] = useState("");
+  const [mergeDate, setMergeDate] = useState("");
+  const [mergeLabel, setMergeLabel] = useState("");
+  const [mergeTagIds, setMergeTagIds] = useState<number[]>([]);
+
   useEffect(() => {
     setDateInput(defaultDateForView(props.year, props.month));
     setSelectedEntryIds([]);
+    setMergeOpen(false);
   }, [props.year, props.month]);
 
   useEffect(() => {
@@ -221,13 +265,13 @@ export function EntryList(props: {
 
   useEffect(() => {
     const valid = new Set(props.banks.map((b) => b.id));
-    if (bankIdInput !== null && !valid.has(bankIdInput)) {
-      setBankIdInput(null);
-    }
-    if (editBankId !== null && !valid.has(editBankId)) {
-      setEditBankId(null);
-    }
-  }, [props.banks, bankIdInput, editBankId]);
+    if (bankIdInput !== null && !valid.has(bankIdInput)) setBankIdInput(null);
+    if (toBankIdInput !== null && !valid.has(toBankIdInput))
+      setToBankIdInput(null);
+    if (editBankId !== null && !valid.has(editBankId)) setEditBankId(null);
+    if (editToBankId !== null && !valid.has(editToBankId))
+      setEditToBankId(null);
+  }, [props.banks, bankIdInput, toBankIdInput, editBankId, editToBankId]);
 
   useEffect(() => {
     if (!formOpen) {
@@ -276,7 +320,7 @@ export function EntryList(props: {
     let spent = 0;
     for (const e of monthEntries) {
       if (e.kind === "income") earned += e.amount;
-      else spent += e.amount;
+      else if (e.kind === "expense") spent += e.amount;
     }
     return { earned, spent };
   }, [monthEntries]);
@@ -296,15 +340,23 @@ export function EntryList(props: {
       }
       current.items.push(item);
       if (item.kind === "income") current.earned += item.amount;
-      else current.spent += item.amount;
+      else if (item.kind === "expense") current.spent += item.amount;
     }
     return groups;
   }, [monthEntries]);
 
+  const isAddValid =
+    parseFloat(amountInput) > 0 &&
+    (kind !== "transfer" ||
+      (bankIdInput !== null &&
+        toBankIdInput !== null &&
+        bankIdInput !== toBankIdInput));
+
   const handleSubmit = (e: Event) => {
     e.preventDefault();
+    if (!isAddValid) return;
     const val = parseFloat(amountInput);
-    if (!Number.isFinite(val) || val <= 0) return;
+    const toBank = kind === "transfer" ? toBankIdInput : null;
     props.onAddEntry(
       kind,
       val,
@@ -312,9 +364,17 @@ export function EntryList(props: {
       labelInput,
       tagIdsInput,
       bankIdInput,
+      toBank,
     );
     if (saveAsTemplate) {
-      props.onAddTemplate(kind, val, labelInput, tagIdsInput, bankIdInput);
+      props.onAddTemplate(
+        kind,
+        val,
+        labelInput,
+        tagIdsInput,
+        bankIdInput,
+        toBank,
+      );
     }
     const parsed = parseDateKey(dateInput);
     if (parsed && (parsed.y !== props.year || parsed.m !== props.month)) {
@@ -324,6 +384,7 @@ export function EntryList(props: {
     setLabelInput("");
     setTagIdsInput([]);
     setBankIdInput(props.defaultBankId);
+    setToBankIdInput(null);
     setSaveAsTemplate(false);
     setFormOpen(false);
   };
@@ -336,6 +397,7 @@ export function EntryList(props: {
       tpl.label,
       tpl.tagIds,
       tpl.bankId,
+      tpl.kind === "transfer" ? tpl.toBankId : null,
     );
     const parsed = parseDateKey(dateInput);
     if (parsed && (parsed.y !== props.year || parsed.m !== props.month)) {
@@ -351,12 +413,20 @@ export function EntryList(props: {
     setEditLabel(item.label);
     setEditTagIds(item.tagIds);
     setEditBankId(item.bankId);
+    setEditToBankId(item.toBankId);
   };
+
+  const isEditValid =
+    parseFloat(editAmount) > 0 &&
+    (editKind !== "transfer" ||
+      (editBankId !== null &&
+        editToBankId !== null &&
+        editBankId !== editToBankId));
 
   const saveEdit = (e: Event, id: string) => {
     e.preventDefault();
+    if (!isEditValid) return;
     const val = parseFloat(editAmount);
-    if (!Number.isFinite(val) || val <= 0) return;
     props.onUpdateEntry(id, {
       kind: editKind,
       amount: val,
@@ -364,6 +434,7 @@ export function EntryList(props: {
       label: editLabel,
       tagIds: editTagIds,
       bankId: editBankId,
+      toBankId: editKind === "transfer" ? editToBankId : null,
     });
     const parsed = parseDateKey(editDate);
     if (parsed && (parsed.y !== props.year || parsed.m !== props.month)) {
@@ -380,6 +451,7 @@ export function EntryList(props: {
     setBulkTagIds([]);
     setBulkBankMode("keep");
     setBulkBankId(null);
+    setMergeOpen(false);
   };
 
   const toggleBulkMode = () => {
@@ -395,6 +467,7 @@ export function EntryList(props: {
   };
 
   const toggleBulkSelectEntry = (id: string) => {
+    setMergeOpen(false);
     setSelectedEntryIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
     );
@@ -406,6 +479,7 @@ export function EntryList(props: {
     allMonthIds.every((id) => selectedEntryIds.includes(id));
 
   const toggleSelectAllMonth = () => {
+    setMergeOpen(false);
     if (allSelected) {
       setSelectedEntryIds([]);
     } else {
@@ -433,6 +507,67 @@ export function EntryList(props: {
       if (parsed && (parsed.y !== props.year || parsed.m !== props.month)) {
         props.onSelectYearMonth(parsed.y, parsed.m);
       }
+    }
+    setBulkMode(false);
+    resetBulkState();
+  };
+
+  const openMergePanel = () => {
+    if (selectedEntryIds.length !== 2) return;
+    const first = monthEntries.find((e) => e.id === selectedEntryIds[0]);
+    const second = monthEntries.find((e) => e.id === selectedEntryIds[1]);
+    if (!first || !second) return;
+
+    const spentEntry =
+      first.kind === "expense"
+        ? first
+        : second.kind === "expense"
+          ? second
+          : first;
+    const earnedEntry =
+      spentEntry === first
+        ? second.kind === "income"
+          ? second
+          : second
+        : first;
+
+    const fromId = spentEntry.bankId ?? props.defaultBankId;
+    const rawToId = earnedEntry.bankId;
+    const toId = rawToId !== fromId ? rawToId : null;
+
+    setMergeFromBankId(fromId);
+    setMergeToBankId(toId);
+    setMergeAmount(String(spentEntry.amount));
+    setMergeDate(spentEntry.date);
+    setMergeLabel(spentEntry.label || earnedEntry.label || "Self transfer");
+    setMergeTagIds(
+      Array.from(new Set([...spentEntry.tagIds, ...earnedEntry.tagIds])),
+    );
+    setMergeOpen(true);
+  };
+
+  const isMergeValid =
+    selectedEntryIds.length === 2 &&
+    parseFloat(mergeAmount) > 0 &&
+    parseDateKey(mergeDate) !== null &&
+    mergeFromBankId !== null &&
+    mergeToBankId !== null &&
+    mergeFromBankId !== mergeToBankId;
+
+  const handleConfirmMerge = (e: Event) => {
+    e.preventDefault();
+    if (!isMergeValid) return;
+    props.onMergeEntriesAsTransfer([selectedEntryIds[0], selectedEntryIds[1]], {
+      amount: parseFloat(mergeAmount),
+      date: mergeDate,
+      label: mergeLabel,
+      bankId: mergeFromBankId,
+      toBankId: mergeToBankId,
+      tagIds: mergeTagIds,
+    });
+    const parsed = parseDateKey(mergeDate);
+    if (parsed && (parsed.y !== props.year || parsed.m !== props.month)) {
+      props.onSelectYearMonth(parsed.y, parsed.m);
     }
     setBulkMode(false);
     resetBulkState();
@@ -557,7 +692,7 @@ export function EntryList(props: {
         </div>
       </div>
 
-      {bulkMode && (
+      {bulkMode && !mergeOpen && (
         <form class="xp-form-card xp-bulk-card" onSubmit={handleBulkApply}>
           <div class="xp-bulk-head">
             <button
@@ -756,6 +891,102 @@ export function EntryList(props: {
             >
               Update ({selectedEntryIds.length})
             </button>
+
+            {selectedEntryIds.length === 2 && (
+              <button
+                type="button"
+                class="xp-merge-btn"
+                onClick={openMergePanel}
+              >
+                Merge as Transfer
+              </button>
+            )}
+          </div>
+        </form>
+      )}
+
+      {bulkMode && mergeOpen && (
+        <form class="xp-form-card xp-merge-card" onSubmit={handleConfirmMerge}>
+          <div class="xp-merge-head">
+            <span class="xp-tpl-title">Merge 2 entries as Transfer</span>
+          </div>
+          <div class="xp-form-top">
+            <div class="xp-xfer-pair">
+              <BankDropdown
+                banks={props.banks}
+                selectedId={mergeFromBankId}
+                placeholder="From bank"
+                allowNone={false}
+                onChange={(id) => {
+                  setMergeFromBankId(id);
+                  if (id !== null && id === mergeToBankId) {
+                    setMergeToBankId(null);
+                  }
+                }}
+              />
+              <span class="xp-xfer-arrow">→</span>
+              <BankDropdown
+                banks={props.banks}
+                selectedId={mergeToBankId}
+                placeholder="To bank"
+                excludeId={mergeFromBankId}
+                allowNone={false}
+                onChange={setMergeToBankId}
+              />
+            </div>
+            <div class="xp-amount-wrap">
+              <span class="xp-curr">{props.currency}</span>
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                inputMode="decimal"
+                class="sh-input xp-amount-input"
+                aria-label="Transfer amount"
+                value={mergeAmount}
+                onInput={(e) =>
+                  setMergeAmount((e.target as HTMLInputElement).value)
+                }
+                required
+              />
+            </div>
+            <input
+              type="date"
+              class="xp-date-input"
+              aria-label="Transfer date"
+              value={mergeDate}
+              onChange={(e) =>
+                setMergeDate((e.target as HTMLInputElement).value)
+              }
+              required
+            />
+          </div>
+          <div class="xp-form-bottom">
+            <input
+              type="text"
+              class="sh-input xp-label-input"
+              placeholder="Label (e.g. ATM withdrawal)"
+              maxLength={120}
+              aria-label="Transfer label"
+              value={mergeLabel}
+              onInput={(e) =>
+                setMergeLabel((e.target as HTMLInputElement).value)
+              }
+            />
+            <button
+              type="submit"
+              class="sh-btn-add xp-add-btn"
+              disabled={!isMergeValid}
+            >
+              Merge
+            </button>
+            <button
+              type="button"
+              class="sh-install-btn sh-btn-secondary xp-cancel-btn"
+              onClick={() => setMergeOpen(false)}
+            >
+              Back
+            </button>
           </div>
         </form>
       )}
@@ -775,15 +1006,26 @@ export function EntryList(props: {
                   const tplTags = tpl.tagIds
                     .map((tid) => tagMap.get(tid))
                     .filter((t): t is Tag => Boolean(t));
-                  const tplDot = tplTags[0]
-                    ? PALETTE[tplTags[0].color]
-                    : tpl.kind === "income"
-                      ? EARNED_COLOR
-                      : SPENT_COLOR;
+                  const fromBank =
+                    tpl.bankId !== null ? bankMap.get(tpl.bankId) : undefined;
+                  const toBank =
+                    tpl.kind === "transfer" && tpl.toBankId !== null
+                      ? bankMap.get(tpl.toBankId)
+                      : undefined;
+                  const tplDot =
+                    tpl.kind === "transfer"
+                      ? "var(--muted)"
+                      : tplTags[0]
+                        ? PALETTE[tplTags[0].color]
+                        : tpl.kind === "income"
+                          ? EARNED_COLOR
+                          : SPENT_COLOR;
                   const tplLabel =
                     tpl.label ||
-                    tplTags.map((t) => t.name).join(", ") ||
-                    (tpl.kind === "income" ? "Earned" : "Spent");
+                    (tpl.kind === "transfer"
+                      ? `${fromBank?.name ?? "None"} → ${toBank?.name ?? "None"}`
+                      : tplTags.map((t) => t.name).join(", ") ||
+                        (tpl.kind === "income" ? "Earned" : "Spent"));
 
                   return (
                     <div key={tpl.id} class="xp-tpl-chip">
@@ -796,9 +1038,13 @@ export function EntryList(props: {
                         <span class="dot" style={{ background: tplDot }} />
                         <span class="xp-tpl-name">{tplLabel}</span>
                         <span
-                          class={`xp-tpl-amt ${tpl.kind === "income" ? "pos" : "neg"}`}
+                          class={`xp-tpl-amt ${tpl.kind === "transfer" ? "xfer" : tpl.kind === "income" ? "pos" : "neg"}`}
                         >
-                          {tpl.kind === "income" ? "+" : "-"}
+                          {tpl.kind === "transfer"
+                            ? "⇄ "
+                            : tpl.kind === "income"
+                              ? "+"
+                              : "-"}
                           {formatMoney(tpl.amount, props.currency)}
                         </span>
                       </button>
@@ -845,6 +1091,13 @@ export function EntryList(props: {
               >
                 Earned
               </button>
+              <button
+                type="button"
+                aria-pressed={kind === "transfer"}
+                onClick={() => setKind("transfer")}
+              >
+                Transfer
+              </button>
             </div>
             <div class="xp-amount-wrap">
               <span class="xp-curr">{props.currency}</span>
@@ -881,9 +1134,11 @@ export function EntryList(props: {
               type="text"
               class="sh-input xp-label-input"
               placeholder={
-                kind === "income"
-                  ? "Label (e.g. Salary)"
-                  : "Label (e.g. Coffee)"
+                kind === "transfer"
+                  ? "Label (e.g. ATM withdrawal)"
+                  : kind === "income"
+                    ? "Label (e.g. Salary)"
+                    : "Label (e.g. Coffee)"
               }
               maxLength={120}
               aria-label="Label"
@@ -897,11 +1152,37 @@ export function EntryList(props: {
               selectedIds={tagIdsInput}
               onChange={setTagIdsInput}
             />
-            <BankDropdown
-              banks={props.banks}
-              selectedId={bankIdInput}
-              onChange={setBankIdInput}
-            />
+            {kind === "transfer" ? (
+              <div class="xp-xfer-pair">
+                <BankDropdown
+                  banks={props.banks}
+                  selectedId={bankIdInput}
+                  placeholder="From"
+                  allowNone={false}
+                  onChange={(id) => {
+                    setBankIdInput(id);
+                    if (id !== null && id === toBankIdInput) {
+                      setToBankIdInput(null);
+                    }
+                  }}
+                />
+                <span class="xp-xfer-arrow">→</span>
+                <BankDropdown
+                  banks={props.banks}
+                  selectedId={toBankIdInput}
+                  placeholder="To"
+                  excludeId={bankIdInput}
+                  allowNone={false}
+                  onChange={setToBankIdInput}
+                />
+              </div>
+            ) : (
+              <BankDropdown
+                banks={props.banks}
+                selectedId={bankIdInput}
+                onChange={setBankIdInput}
+              />
+            )}
             <button
               type="button"
               class={`xp-tpl-toggle${saveAsTemplate ? " on" : ""}`}
@@ -917,7 +1198,7 @@ export function EntryList(props: {
             <button
               type="submit"
               class="sh-btn-add xp-add-btn"
-              disabled={!(parseFloat(amountInput) > 0)}
+              disabled={!isAddValid}
             >
               Add
             </button>
@@ -960,6 +1241,14 @@ export function EntryList(props: {
                     .filter((t): t is Tag => Boolean(t));
                   const itemBank =
                     item.bankId !== null ? bankMap.get(item.bankId) : undefined;
+                  const itemToBank =
+                    item.kind === "transfer" && item.toBankId !== null
+                      ? bankMap.get(item.toBankId)
+                      : undefined;
+                  const isTransfer = item.kind === "transfer";
+                  const bankBadge = isTransfer
+                    ? `${itemBank?.name ?? "None"} → ${itemToBank?.name ?? "None"}`
+                    : itemBank?.name;
                   const isEditing = editingId === item.id;
 
                   if (isEditing) {
@@ -987,6 +1276,13 @@ export function EntryList(props: {
                               onClick={() => setEditKind("income")}
                             >
                               Earned
+                            </button>
+                            <button
+                              type="button"
+                              aria-pressed={editKind === "transfer"}
+                              onClick={() => setEditKind("transfer")}
+                            >
+                              Transfer
                             </button>
                           </div>
                           <div class="xp-amount-wrap">
@@ -1036,15 +1332,41 @@ export function EntryList(props: {
                             selectedIds={editTagIds}
                             onChange={setEditTagIds}
                           />
-                          <BankDropdown
-                            banks={props.banks}
-                            selectedId={editBankId}
-                            onChange={setEditBankId}
-                          />
+                          {editKind === "transfer" ? (
+                            <div class="xp-xfer-pair">
+                              <BankDropdown
+                                banks={props.banks}
+                                selectedId={editBankId}
+                                placeholder="From"
+                                allowNone={false}
+                                onChange={(id) => {
+                                  setEditBankId(id);
+                                  if (id !== null && id === editToBankId) {
+                                    setEditToBankId(null);
+                                  }
+                                }}
+                              />
+                              <span class="xp-xfer-arrow">→</span>
+                              <BankDropdown
+                                banks={props.banks}
+                                selectedId={editToBankId}
+                                placeholder="To"
+                                excludeId={editBankId}
+                                allowNone={false}
+                                onChange={setEditToBankId}
+                              />
+                            </div>
+                          ) : (
+                            <BankDropdown
+                              banks={props.banks}
+                              selectedId={editBankId}
+                              onChange={setEditBankId}
+                            />
+                          )}
                           <button
                             type="submit"
                             class="sh-btn-add xp-add-btn"
-                            disabled={!(parseFloat(editAmount) > 0)}
+                            disabled={!isEditValid}
                           >
                             Save
                           </button>
@@ -1106,13 +1428,15 @@ export function EntryList(props: {
                       >
                         <span class="xp-row-note">
                           {item.label ||
-                            itemTags.map((t) => t.name).join(", ") ||
-                            (item.kind === "income" ? "Earned" : "Spent")}
+                            (isTransfer
+                              ? bankBadge
+                              : itemTags.map((t) => t.name).join(", ") ||
+                                (item.kind === "income" ? "Earned" : "Spent"))}
                         </span>
-                        {(itemTags.length > 0 || itemBank) && (
+                        {(itemTags.length > 0 || bankBadge) && (
                           <span class="xp-row-tags">
-                            {itemBank && (
-                              <span class="xp-row-bank">{itemBank.name}</span>
+                            {bankBadge && (
+                              <span class="xp-row-bank">{bankBadge}</span>
                             )}
                             {itemTags.map((t) => (
                               <span key={t.id} class="xp-row-tag">
@@ -1127,9 +1451,9 @@ export function EntryList(props: {
                         )}
                       </div>
                       <span
-                        class={`xp-row-amt ${item.kind === "income" ? "pos" : "neg"}`}
+                        class={`xp-row-amt ${isTransfer ? "xfer" : item.kind === "income" ? "pos" : "neg"}`}
                       >
-                        {item.kind === "income" ? "+" : "-"}
+                        {isTransfer ? "⇄ " : item.kind === "income" ? "+" : "-"}
                         {formatMoney(item.amount, props.currency)}
                       </span>
                       <button
