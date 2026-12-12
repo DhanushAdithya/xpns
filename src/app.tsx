@@ -130,6 +130,7 @@ export function App() {
           onAddTemplate={ui.addTemplate}
           onDeleteTemplate={ui.deleteTemplate}
           onUpdateEntry={ui.updateEntry}
+          onBulkUpdateEntries={ui.bulkUpdateEntries}
           onDeleteEntry={ui.deleteEntry}
           onSelectYearMonth={(y, m) => {
             ui.setYear(y);

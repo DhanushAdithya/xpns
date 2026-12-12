@@ -521,6 +521,48 @@ button:focus-visible,
   color: var(--text);
   border-color: var(--line);
 }
+.xp-toggle-edit {
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  margin-right: 2px;
+  transition:
+    background 0.1s,
+    color 0.1s,
+    border-color 0.1s;
+}
+.xp-toggle-edit:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.xp-toggle-edit:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.xp-toggle-edit.on {
+  background: var(--text);
+  color: var(--bg);
+  border-color: var(--text);
+}
+.xp-bulk-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.xp-row-chk-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.xp-row-sel {
+  background: var(--hover);
+}
 
 .xp-form-card {
   display: flex;

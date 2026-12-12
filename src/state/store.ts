@@ -44,6 +44,13 @@ export interface BankAccount {
   balance: number;
 }
 
+export interface BulkEntryPatch {
+  kind?: EntryKind;
+  date?: string;
+  tagIds?: number[];
+  bankId?: string | null;
+}
+
 export type SheetKind = "settings" | "tags" | "banks" | null;
 export type FilterMode = "all" | "tags";
 
@@ -550,6 +557,40 @@ export const storeActions = {
         label: nextLabel,
         tagIds: nextTagIds,
         bankId: nextBankId,
+      };
+    });
+    triggerFeedback(settingsState, "on");
+    persistAll();
+    notify();
+  },
+  bulkUpdateEntries(ids: string[], patch: BulkEntryPatch): void {
+    if (ids.length === 0) return;
+    const targetIds = new Set(ids);
+    const validTags = new Set(tagsState.map((t) => t.id));
+    const validBanks = new Set(banksState.map((b) => b.id));
+    const hasValidDate =
+      patch.date !== undefined && Boolean(parseDateKey(patch.date));
+    const nextTagIds =
+      patch.tagIds !== undefined
+        ? Array.from(new Set(patch.tagIds.filter((tid) => validTags.has(tid))))
+        : undefined;
+    const nextBankId =
+      patch.bankId !== undefined
+        ? patch.bankId !== null && validBanks.has(patch.bankId)
+          ? patch.bankId
+          : null
+        : undefined;
+
+    entriesState = entriesState.map((entry) => {
+      if (!targetIds.has(entry.id)) return entry;
+      return {
+        ...entry,
+        ...(patch.kind === "income" || patch.kind === "expense"
+          ? { kind: patch.kind }
+          : {}),
+        ...(hasValidDate ? { date: patch.date! } : {}),
+        ...(nextTagIds !== undefined ? { tagIds: nextTagIds } : {}),
+        ...(nextBankId !== undefined ? { bankId: nextBankId } : {}),
       };
     });
     triggerFeedback(settingsState, "on");

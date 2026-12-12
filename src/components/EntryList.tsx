@@ -4,6 +4,7 @@ import { parseDateKey, toDateKey, todayRef } from "../state/dates";
 import { EARNED_COLOR, PALETTE, SPENT_COLOR } from "../state/palette";
 import type {
   BankAccount,
+  BulkEntryPatch,
   Entry,
   EntryKind,
   FilterMode,
@@ -168,6 +169,7 @@ export function EntryList(props: {
       Pick<Entry, "kind" | "amount" | "date" | "label" | "tagIds" | "bankId">
     >,
   ) => void;
+  onBulkUpdateEntries: (ids: string[], patch: BulkEntryPatch) => void;
   onDeleteEntry: (id: string) => void;
   onSelectYearMonth: (y: number, m: number) => void;
 }) {
@@ -194,9 +196,18 @@ export function EntryList(props: {
   const [editLabel, setEditLabel] = useState("");
   const [editTagIds, setEditTagIds] = useState<number[]>([]);
   const [editBankId, setEditBankId] = useState<string | null>(null);
+  const [bulkMode, setBulkMode] = useState(false);
+  const [selectedEntryIds, setSelectedEntryIds] = useState<string[]>([]);
+  const [bulkKind, setBulkKind] = useState<"keep" | EntryKind>("keep");
+  const [bulkDate, setBulkDate] = useState("");
+  const [bulkTagsMode, setBulkTagsMode] = useState<"keep" | "set">("keep");
+  const [bulkTagIds, setBulkTagIds] = useState<number[]>([]);
+  const [bulkBankMode, setBulkBankMode] = useState<"keep" | "set">("keep");
+  const [bulkBankId, setBulkBankId] = useState<string | null>(null);
 
   useEffect(() => {
     setDateInput(defaultDateForView(props.year, props.month));
+    setSelectedEntryIds([]);
   }, [props.year, props.month]);
 
   useEffect(() => {
@@ -352,6 +363,72 @@ export function EntryList(props: {
     setEditingId(null);
   };
 
+  const resetBulkState = () => {
+    setSelectedEntryIds([]);
+    setBulkKind("keep");
+    setBulkDate("");
+    setBulkTagsMode("keep");
+    setBulkTagIds([]);
+    setBulkBankMode("keep");
+    setBulkBankId(null);
+  };
+
+  const toggleBulkMode = () => {
+    setBulkMode((prev) => {
+      const next = !prev;
+      if (next) {
+        setFormOpen(false);
+        setEditingId(null);
+      }
+      resetBulkState();
+      return next;
+    });
+  };
+
+  const toggleBulkSelectEntry = (id: string) => {
+    setSelectedEntryIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  };
+
+  const allMonthIds = monthEntries.map((e) => e.id);
+  const allSelected =
+    allMonthIds.length > 0 &&
+    allMonthIds.every((id) => selectedEntryIds.includes(id));
+
+  const toggleSelectAllMonth = () => {
+    if (allSelected) {
+      setSelectedEntryIds([]);
+    } else {
+      setSelectedEntryIds(allMonthIds);
+    }
+  };
+
+  const hasBulkChanges =
+    bulkKind !== "keep" ||
+    bulkDate !== "" ||
+    bulkTagsMode === "set" ||
+    bulkBankMode === "set";
+
+  const handleBulkApply = (e: Event) => {
+    e.preventDefault();
+    if (selectedEntryIds.length === 0 || !hasBulkChanges) return;
+    const patch: BulkEntryPatch = {};
+    if (bulkKind !== "keep") patch.kind = bulkKind;
+    if (bulkDate !== "") patch.date = bulkDate;
+    if (bulkTagsMode === "set") patch.tagIds = bulkTagIds;
+    if (bulkBankMode === "set") patch.bankId = bulkBankId;
+    props.onBulkUpdateEntries(selectedEntryIds, patch);
+    if (bulkDate !== "") {
+      const parsed = parseDateKey(bulkDate);
+      if (parsed && (parsed.y !== props.year || parsed.m !== props.month)) {
+        props.onSelectYearMonth(parsed.y, parsed.m);
+      }
+    }
+    setBulkMode(false);
+    resetBulkState();
+  };
+
   const formatDateHeading = (dateKey: string): string => {
     const p = parseDateKey(dateKey);
     if (!p) return dateKey;
@@ -369,9 +446,22 @@ export function EntryList(props: {
               type="button"
               class={`xp-toggle-add${formOpen ? " on" : ""}`}
               aria-expanded={formOpen}
-              onClick={() => setFormOpen((v) => !v)}
+              onClick={() => {
+                setBulkMode(false);
+                resetBulkState();
+                setFormOpen((v) => !v);
+              }}
             >
               {formOpen ? "Close" : "+ Add"}
+            </button>
+            <button
+              type="button"
+              class={`xp-toggle-edit${bulkMode ? " on" : ""}`}
+              aria-expanded={bulkMode}
+              disabled={monthEntries.length === 0 && !bulkMode}
+              onClick={toggleBulkMode}
+            >
+              {bulkMode ? "Done" : "Bulk edit"}
             </button>
             <button
               type="button"
@@ -457,6 +547,209 @@ export function EntryList(props: {
           )}
         </div>
       </div>
+
+      {bulkMode && (
+        <form class="xp-form-card xp-bulk-card" onSubmit={handleBulkApply}>
+          <div class="xp-bulk-head">
+            <button
+              type="button"
+              class="xp-tpl-toggle"
+              onClick={toggleSelectAllMonth}
+            >
+              <span class={`dd-chk-box${allSelected ? " on" : ""}`}>
+                {allSelected && "✓"}
+              </span>
+              <span>
+                {allSelected ? "Deselect all" : "Select all"} (
+                {selectedEntryIds.length}/{allMonthIds.length})
+              </span>
+            </button>
+            <div class="seg" role="group" aria-label="Entry type">
+              <button
+                type="button"
+                aria-pressed={bulkKind === "keep"}
+                onClick={() => setBulkKind("keep")}
+              >
+                Keep
+              </button>
+              <button
+                type="button"
+                aria-pressed={bulkKind === "expense"}
+                onClick={() => setBulkKind("expense")}
+              >
+                Spent
+              </button>
+              <button
+                type="button"
+                aria-pressed={bulkKind === "income"}
+                onClick={() => setBulkKind("income")}
+              >
+                Earned
+              </button>
+            </div>
+          </div>
+
+          <div class="xp-form-bottom">
+            <input
+              type="date"
+              class="xp-date-input"
+              aria-label="Bulk date"
+              title="Leave empty to keep existing dates"
+              value={bulkDate}
+              onChange={(e) =>
+                setBulkDate((e.target as HTMLInputElement).value)
+              }
+            />
+            <Dropdown
+              menuClass="xp-tag-menu"
+              label={
+                bulkTagsMode === "keep" ? (
+                  <span class="dd-cur">Tags: Keep</span>
+                ) : bulkTagIds.length === 0 ? (
+                  <>
+                    <span class="dot dot-muted" />
+                    <span class="dd-cur">Tags: None</span>
+                  </>
+                ) : (
+                  <>
+                    <span class="dd-dots">
+                      {props.tags
+                        .filter((t) => bulkTagIds.includes(t.id))
+                        .slice(0, 3)
+                        .map((t) => (
+                          <span
+                            key={t.id}
+                            class="dot"
+                            style={{ background: PALETTE[t.color] }}
+                          />
+                        ))}
+                    </span>
+                    <span class="dd-cur">{bulkTagIds.length} tags</span>
+                  </>
+                )
+              }
+            >
+              <button
+                type="button"
+                class={`dd-item${bulkTagsMode === "keep" ? " on" : ""}`}
+                onClick={() => {
+                  setBulkTagsMode("keep");
+                  setBulkTagIds([]);
+                }}
+              >
+                <span class="dd-name">Keep existing</span>
+                {bulkTagsMode === "keep" && <span class="dd-check">✓</span>}
+              </button>
+              <button
+                type="button"
+                class={`dd-item${bulkTagsMode === "set" && bulkTagIds.length === 0 ? " on" : ""}`}
+                onClick={() => {
+                  setBulkTagsMode("set");
+                  setBulkTagIds([]);
+                }}
+              >
+                <span class="dot dot-muted" />
+                <span class="dd-name">None (clear)</span>
+                {bulkTagsMode === "set" && bulkTagIds.length === 0 && (
+                  <span class="dd-check">✓</span>
+                )}
+              </button>
+              {props.tags.map((t) => {
+                const checked =
+                  bulkTagsMode === "set" && bulkTagIds.includes(t.id);
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    class={`dd-item${checked ? " on" : ""}`}
+                    data-keep-open="true"
+                    onClick={() => {
+                      setBulkTagsMode("set");
+                      setBulkTagIds((prev) =>
+                        prev.includes(t.id)
+                          ? prev.filter((id) => id !== t.id)
+                          : [...prev, t.id],
+                      );
+                    }}
+                  >
+                    <span class={`dd-chk-box${checked ? " on" : ""}`}>
+                      {checked && "✓"}
+                    </span>
+                    <span
+                      class="dot"
+                      style={{ background: PALETTE[t.color] }}
+                    />
+                    <span class="dd-name">{t.name}</span>
+                  </button>
+                );
+              })}
+            </Dropdown>
+
+            <Dropdown
+              menuClass="xp-tag-menu"
+              label={
+                <span class="dd-cur">
+                  {bulkBankMode === "keep"
+                    ? "Bank: Keep"
+                    : bulkBankId === null
+                      ? "Bank: None"
+                      : (bankMap.get(bulkBankId)?.name ?? "Bank: None")}
+                </span>
+              }
+            >
+              <button
+                type="button"
+                class={`dd-item${bulkBankMode === "keep" ? " on" : ""}`}
+                onClick={() => {
+                  setBulkBankMode("keep");
+                  setBulkBankId(null);
+                }}
+              >
+                <span class="dd-name">Keep existing</span>
+                {bulkBankMode === "keep" && <span class="dd-check">✓</span>}
+              </button>
+              <button
+                type="button"
+                class={`dd-item${bulkBankMode === "set" && bulkBankId === null ? " on" : ""}`}
+                onClick={() => {
+                  setBulkBankMode("set");
+                  setBulkBankId(null);
+                }}
+              >
+                <span class="dd-name">None (clear)</span>
+                {bulkBankMode === "set" && bulkBankId === null && (
+                  <span class="dd-check">✓</span>
+                )}
+              </button>
+              {props.banks.map((b) => {
+                const isSel = bulkBankMode === "set" && bulkBankId === b.id;
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    class={`dd-item${isSel ? " on" : ""}`}
+                    onClick={() => {
+                      setBulkBankMode("set");
+                      setBulkBankId(b.id);
+                    }}
+                  >
+                    <span class="dd-name">{b.name}</span>
+                    {isSel && <span class="dd-check">✓</span>}
+                  </button>
+                );
+              })}
+            </Dropdown>
+
+            <button
+              type="submit"
+              class="sh-btn-add xp-add-btn"
+              disabled={selectedEntryIds.length === 0 || !hasBulkChanges}
+            >
+              Update ({selectedEntryIds.length})
+            </button>
+          </div>
+        </form>
+      )}
 
       {formOpen && (
         <form class="xp-form-card" onSubmit={handleSubmit}>
@@ -763,19 +1056,48 @@ export function EntryList(props: {
                     );
                   }
 
+                  const isBulkSelected =
+                    bulkMode && selectedEntryIds.includes(item.id);
+
                   return (
-                    <div key={item.id} class="xp-row">
+                    <div
+                      key={item.id}
+                      class={`xp-row${isBulkSelected ? " xp-row-sel" : ""}`}
+                    >
+                      {bulkMode && (
+                        <button
+                          type="button"
+                          class="xp-row-chk-btn"
+                          aria-label="Select entry"
+                          aria-pressed={isBulkSelected}
+                          onClick={() => toggleBulkSelectEntry(item.id)}
+                        >
+                          <span
+                            class={`dd-chk-box${isBulkSelected ? " on" : ""}`}
+                          >
+                            {isBulkSelected && "✓"}
+                          </span>
+                        </button>
+                      )}
                       <span class="dot" style={{ background: dotColor }} />
                       <div
                         class="xp-row-main xp-row-clickable"
                         role="button"
                         tabIndex={0}
-                        title="Click to edit"
-                        onClick={() => startEdit(item)}
+                        title={bulkMode ? "Click to select" : "Click to edit"}
+                        onClick={() =>
+                          bulkMode
+                            ? toggleBulkSelectEntry(item.id)
+                            : startEdit(item)
+                        }
                         onKeyDown={(e) => {
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
-                            startEdit(item);
+                            if (bulkMode) {
+                              toggleBulkSelectEntry(item.id);
+                            } else {
+                              startEdit(item);
+                            }
                           }
                         }}
                       >
