@@ -250,10 +250,26 @@ export function MidChart(props: {
   const yOf = (val: number) =>
     padTop + 6 + ((maxLine - val) / lineSpan) * (plotH - 12);
   const zeroY = yOf(0);
-  const linePoints = lineVals
-    .map((v, i) => `${i * colW + colW / 2},${yOf(v)}`)
-    .join(" ");
   const allLineColor = stats.totalNet >= 0 ? EARNED_COLOR : SPENT_COLOR;
+  const allCoords = lineVals.map((v, i) => ({
+    x: i * colW + colW / 2,
+    y: yOf(v),
+  }));
+  const buildLinePath = (coords: { x: number; y: number }[]) =>
+    coords
+      .map(
+        (c, i) => `${i === 0 ? "M" : "L"} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`,
+      )
+      .join(" ");
+  const buildAreaPath = (coords: { x: number; y: number }[], baseY: number) => {
+    if (coords.length === 0) return "";
+    const lp = buildLinePath(coords);
+    const last = coords[coords.length - 1];
+    const first = coords[0];
+    return `${lp} L ${last.x.toFixed(1)} ${baseY.toFixed(1)} L ${first.x.toFixed(1)} ${baseY.toFixed(1)} Z`;
+  };
+  const allLinePath = buildLinePath(allCoords);
+  const allAreaPath = buildAreaPath(allCoords, zeroY);
 
   const peakDisplay = isAll
     ? isSimple
@@ -361,57 +377,166 @@ export function MidChart(props: {
       >
         {isSimple ? (
           <>
+            <defs>
+              {isAll ? (
+                <>
+                  <clipPath id="xpnsClip-pos">
+                    <rect x="0" y="0" width={svgW} height={zeroY} />
+                  </clipPath>
+                  <clipPath id="xpnsClip-neg">
+                    <rect
+                      x="0"
+                      y={zeroY}
+                      width={svgW}
+                      height={Math.max(0, svgH - zeroY)}
+                    />
+                  </clipPath>
+                  <linearGradient id="xpnsGrad-pos" x1="0" y1="0" x2="0" y2="1">
+                    <stop
+                      offset="0%"
+                      stop-color={EARNED_COLOR}
+                      stop-opacity="0.32"
+                    />
+                    <stop
+                      offset="100%"
+                      stop-color={EARNED_COLOR}
+                      stop-opacity="0.02"
+                    />
+                  </linearGradient>
+                  <linearGradient id="xpnsGrad-neg" x1="0" y1="1" x2="0" y2="0">
+                    <stop
+                      offset="0%"
+                      stop-color={SPENT_COLOR}
+                      stop-opacity="0.32"
+                    />
+                    <stop
+                      offset="100%"
+                      stop-color={SPENT_COLOR}
+                      stop-opacity="0.02"
+                    />
+                  </linearGradient>
+                </>
+              ) : (
+                tagSeries.map((s) => (
+                  <linearGradient
+                    id={`xpnsGrad-${s.id ?? "none"}`}
+                    key={String(s.id)}
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="1"
+                  >
+                    <stop
+                      offset="0%"
+                      stop-color={s.color}
+                      stop-opacity={tagSeries.length > 1 ? "0.2" : "0.32"}
+                    />
+                    <stop
+                      offset="100%"
+                      stop-color={s.color}
+                      stop-opacity="0.02"
+                    />
+                  </linearGradient>
+                ))
+              )}
+            </defs>
+
+            <line
+              x1="0"
+              y1={padTop + 6}
+              x2={svgW}
+              y2={padTop + 6}
+              stroke="var(--line)"
+              stroke-width="1"
+              stroke-dasharray="3,3"
+            />
+            <line
+              x1="0"
+              y1={padTop + (plotH - 12) / 2 + 6}
+              x2={svgW}
+              y2={padTop + (plotH - 12) / 2 + 6}
+              stroke="var(--line)"
+              stroke-width="1"
+              stroke-dasharray="3,3"
+            />
             <line
               x1="0"
               y1={zeroY}
               x2={svgW}
               y2={zeroY}
               stroke="var(--line)"
-              stroke-width="1.5"
-              stroke-dasharray={minLine < 0 && maxLine > 0 ? "4 3" : undefined}
+              stroke-width="1"
             />
+
             {isAll ? (
-              <polyline
-                fill="none"
-                stroke={allLineColor}
-                stroke-width="2"
-                stroke-linejoin="miter"
-                points={linePoints}
-              />
+              <>
+                <g clip-path="url(#xpnsClip-pos)">
+                  {allAreaPath && (
+                    <path d={allAreaPath} fill="url(#xpnsGrad-pos)" />
+                  )}
+                  <path
+                    d={allLinePath}
+                    fill="none"
+                    stroke={EARNED_COLOR}
+                    stroke-width="2.2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </g>
+                <g clip-path="url(#xpnsClip-neg)">
+                  {allAreaPath && (
+                    <path d={allAreaPath} fill="url(#xpnsGrad-neg)" />
+                  )}
+                  <path
+                    d={allLinePath}
+                    fill="none"
+                    stroke={SPENT_COLOR}
+                    stroke-width="2.2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </g>
+              </>
             ) : (
               tagSeries.map((s) => {
-                const pts = stats.buckets
-                  .map(
-                    (b, i) =>
-                      `${i * colW + colW / 2},${yOf(b.byTag.get(s.id) ?? 0)}`,
-                  )
-                  .join(" ");
+                const coords = stats.buckets.map((b, i) => ({
+                  x: i * colW + colW / 2,
+                  y: yOf(b.byTag.get(s.id) ?? 0),
+                }));
+                const lp = buildLinePath(coords);
+                const ap = buildAreaPath(coords, zeroY);
                 return (
-                  <polyline
-                    key={String(s.id)}
-                    fill="none"
-                    stroke={s.color}
-                    stroke-width="2"
-                    stroke-linejoin="miter"
-                    points={pts}
-                  />
+                  <g key={String(s.id)}>
+                    {ap && (
+                      <path d={ap} fill={`url(#xpnsGrad-${s.id ?? "none"})`} />
+                    )}
+                    <path
+                      d={lp}
+                      fill="none"
+                      stroke={s.color}
+                      stroke-width="2.2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </g>
                 );
               })
             )}
+
             {stats.buckets.map((b, i) => {
               const val = lineVals[i];
               const cx = i * colW + colW / 2;
               const cy = yOf(val);
               const ptColor =
                 val > 0 ? EARNED_COLOR : val < 0 ? SPENT_COLOR : "var(--muted)";
-              const ptSize =
+              const dotR =
                 props.chartFrequency === "week"
                   ? b.active
-                    ? 5
-                    : 4
+                    ? 2.8
+                    : 2
                   : b.active
-                    ? 8
-                    : 6;
+                    ? 4
+                    : 3;
 
               const tagTooltip = !isAll
                 ? tagSeries
@@ -444,29 +569,18 @@ export function MidChart(props: {
                     fill={b.active ? "var(--hover)" : "transparent"}
                   />
                   {isAll ? (
-                    <rect
-                      x={cx - ptSize / 2}
-                      y={cy - ptSize / 2}
-                      width={ptSize}
-                      height={ptSize}
-                      fill={ptColor}
-                      stroke="var(--surface)"
-                      stroke-width="1.2"
-                    />
+                    <circle cx={cx} cy={cy} r={dotR} fill={ptColor} />
                   ) : (
                     tagSeries.map((s) => {
                       const tv = b.byTag.get(s.id) ?? 0;
                       if (tv <= 0) return null;
                       return (
-                        <rect
+                        <circle
                           key={String(s.id)}
-                          x={cx - ptSize / 2}
-                          y={yOf(tv) - ptSize / 2}
-                          width={ptSize}
-                          height={ptSize}
+                          cx={cx}
+                          cy={yOf(tv)}
+                          r={dotR}
                           fill={s.color}
-                          stroke="var(--surface)"
-                          stroke-width="1.2"
                         />
                       );
                     })

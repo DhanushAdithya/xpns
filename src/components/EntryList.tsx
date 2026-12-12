@@ -951,11 +951,6 @@ export function EntryList(props: {
                     .filter((t): t is Tag => Boolean(t));
                   const itemBank =
                     item.bankId !== null ? bankMap.get(item.bankId) : undefined;
-                  const dotColor = itemTags[0]
-                    ? PALETTE[itemTags[0].color]
-                    : item.kind === "income"
-                      ? EARNED_COLOR
-                      : SPENT_COLOR;
                   const isEditing = editingId === item.id;
 
                   if (isEditing) {
@@ -1079,7 +1074,6 @@ export function EntryList(props: {
                           </span>
                         </button>
                       )}
-                      <span class="dot" style={{ background: dotColor }} />
                       <div
                         class="xp-row-main xp-row-clickable"
                         role="button"
