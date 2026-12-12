@@ -279,75 +279,100 @@ export function EntryList(props: {
 
   return (
     <section class="xp-sec" aria-label={monthTitle(props.year, props.month)}>
-      <div class="mg-head">
-        <h2 class="mg-title">{monthTitle(props.year, props.month)}</h2>
+      <div class="mg-sticky">
+        <div class="mg-head">
+          <h2 class="mg-title">{monthTitle(props.year, props.month)}</h2>
+          <div class="mg-nav">
+            <button
+              type="button"
+              class={`xp-toggle-add${formOpen ? " on" : ""}`}
+              aria-expanded={formOpen}
+              onClick={() => setFormOpen((v) => !v)}
+            >
+              {formOpen ? "Close" : "+ Add"}
+            </button>
+            <button
+              type="button"
+              class="mg-nav-btn"
+              aria-label="Previous month"
+              onClick={props.onPrevMonth}
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <polyline points="15 18 9 12 15 6" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="mg-nav-btn"
+              aria-label="Next month"
+              onClick={props.onNextMonth}
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <polyline points="9 18 15 12 9 6" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
         <div class="mg-summary">
           {props.filterMode === "tags" && props.selectedTagIds.length > 0 ? (
-            <span class="mg-sum-spent">
-              {formatMoney(totals.spent, props.currency)}
+            <span class="chart-legend-item">
+              <span class="dot" style={{ background: SPENT_COLOR }} />
+              <span class="chart-legend-label">Spent</span>
+              <b class="chart-legend-val">
+                {formatMoney(totals.spent, props.currency)}
+              </b>
             </span>
           ) : (
-            <>
-              {totals.earned > 0 && (
-                <span class="mg-sum-earned">
-                  +{formatMoney(totals.earned, props.currency)}
-                </span>
-              )}
-              <span class="mg-sum-spent">
-                -{formatMoney(totals.spent, props.currency)}
-              </span>
-            </>
+            (() => {
+              const net = totals.earned - totals.spent;
+              return (
+                <>
+                  <span class="chart-legend-item">
+                    <span class="dot" style={{ background: EARNED_COLOR }} />
+                    <span class="chart-legend-label">Earned</span>
+                    <b class="chart-legend-val">
+                      {formatMoney(totals.earned, props.currency)}
+                    </b>
+                  </span>
+                  <span class="chart-legend-item">
+                    <span class="dot" style={{ background: SPENT_COLOR }} />
+                    <span class="chart-legend-label">Spent</span>
+                    <b class="chart-legend-val">
+                      {formatMoney(totals.spent, props.currency)}
+                    </b>
+                  </span>
+                  <span class="chart-legend-item chart-net">
+                    <span class="chart-legend-label">Net</span>
+                    <b class={`chart-legend-val${net >= 0 ? " pos" : " neg"}`}>
+                      {net >= 0 ? "+" : ""}
+                      {formatMoney(net, props.currency)}
+                    </b>
+                  </span>
+                </>
+              );
+            })()
           )}
-        </div>
-        <div class="mg-nav">
-          <button
-            type="button"
-            class={`xp-toggle-add${formOpen ? " on" : ""}`}
-            aria-expanded={formOpen}
-            onClick={() => setFormOpen((v) => !v)}
-          >
-            {formOpen ? "Close" : "+ Add"}
-          </button>
-          <button
-            type="button"
-            class="mg-nav-btn"
-            aria-label="Previous month"
-            onClick={props.onPrevMonth}
-          >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <polyline points="15 18 9 12 15 6" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            class="mg-nav-btn"
-            aria-label="Next month"
-            onClick={props.onNextMonth}
-          >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <polyline points="9 18 15 12 9 6" />
-            </svg>
-          </button>
         </div>
       </div>
 

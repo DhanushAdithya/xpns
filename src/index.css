@@ -432,14 +432,28 @@ button:focus-visible,
 }
 
 .xp-sec {
-  margin-top: 12px;
+  margin-top: 8px;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
+.mg-sticky {
+  position: sticky;
+  top: 53px;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-inline: -16px;
+  padding: 8px 16px;
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+}
 .mg-head {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
 }
 .mg-title {
@@ -451,15 +465,12 @@ button:focus-visible,
   flex-shrink: 0;
 }
 .mg-summary {
-  flex: 1;
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 12px;
   font-size: 12.5px;
-  font-weight: 650;
   font-variant-numeric: tabular-nums;
-  min-width: 0;
-  overflow: hidden;
 }
 .mg-sum-earned {
   color: var(--earned);
@@ -629,7 +640,7 @@ button:focus-visible,
   color: var(--earned);
 }
 .xp-tpl-amt.neg {
-  color: var(--text);
+  color: var(--spent);
 }
 .xp-tpl-del {
   display: grid;
@@ -776,7 +787,7 @@ button:focus-visible,
   color: var(--earned);
 }
 .xp-row-amt.neg {
-  color: var(--text);
+  color: var(--spent);
 }
 
 .ovl {
