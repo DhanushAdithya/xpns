@@ -142,6 +142,7 @@ export function App() {
           banks={ui.banks}
           defaultBankId={ui.settings.defaultBankId}
           templates={ui.templates}
+          recurring={ui.recurring}
           selectedTagIds={ui.selectedTagIds}
           filterMode={ui.filterMode}
           entries={ui.entries}
@@ -152,6 +153,10 @@ export function App() {
           onAddTemplate={ui.addTemplate}
           onUpdateTemplate={ui.updateTemplate}
           onDeleteTemplate={ui.deleteTemplate}
+          onAddRecurring={ui.addRecurring}
+          onUpdateRecurring={ui.updateRecurring}
+          onDeleteRecurring={ui.deleteRecurring}
+          onSyncRecurring={ui.syncRecurringForMonth}
           onUpdateEntry={ui.updateEntry}
           onBulkUpdateEntries={ui.bulkUpdateEntries}
           onMergeEntriesAsTransfer={ui.mergeEntriesAsTransfer}

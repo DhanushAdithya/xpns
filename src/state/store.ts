@@ -7,7 +7,7 @@ import {
   type ThemeName,
 } from "./settings";
 import { idbClear, idbGet, idbSet } from "./db";
-import { parseDateKey, toDateKey, todayRef } from "./dates";
+import { daysInMonth, parseDateKey, toDateKey, todayRef } from "./dates";
 import { triggerFeedback } from "../ui/feedback";
 
 export interface Tag {
@@ -28,6 +28,7 @@ export interface Entry {
   toBankId: string | null;
   date: string;
   createdAt: number;
+  recurringId?: string;
 }
 
 export interface Template {
@@ -38,6 +39,22 @@ export interface Template {
   tagIds: number[];
   bankId: string | null;
   toBankId: string | null;
+}
+
+export type RecurringFrequency = "monthly" | "quarterly" | "yearly";
+
+export interface RecurringRule {
+  id: string;
+  frequency: RecurringFrequency;
+  month: number;
+  day: number;
+  kind: EntryKind;
+  amount: number;
+  label: string;
+  tagIds: number[];
+  bankId: string | null;
+  toBankId: string | null;
+  lastAppliedDate: string;
 }
 
 export interface BankAccount {
@@ -104,6 +121,7 @@ const LS_KEY = "xpns_data_v1";
 const IDB_KEY_TAGS = "tags";
 const IDB_KEY_ENTRIES = "entries";
 const IDB_KEY_TEMPLATES = "templates";
+const IDB_KEY_RECURRING = "recurring";
 const IDB_KEY_BANKS = "banks";
 const IDB_KEY_BANKS_SEEDED = "banks_seeded";
 const IDB_KEY_SETTINGS = "settings";
@@ -111,6 +129,7 @@ const IDB_KEY_SETTINGS = "settings";
 let tagsState: Tag[] = [];
 let entriesState: Entry[] = [];
 let templatesState: Template[] = [];
+let recurringState: RecurringRule[] = [];
 let banksState: BankAccount[] = [];
 let banksSeededState = false;
 let settingsState: Settings = { ...DEFAULT_SETTINGS };
@@ -161,6 +180,7 @@ function persistLocalFallback(): void {
         tags: tagsState,
         entries: entriesState,
         templates: templatesState,
+        recurring: recurringState,
         banks: banksState,
         banksSeeded: banksSeededState,
         settings: settingsState,
@@ -174,6 +194,7 @@ function persistAll(): void {
   void idbSet(IDB_KEY_TAGS, tagsState);
   void idbSet(IDB_KEY_ENTRIES, entriesState);
   void idbSet(IDB_KEY_TEMPLATES, templatesState);
+  void idbSet(IDB_KEY_RECURRING, recurringState);
   void idbSet(IDB_KEY_BANKS, banksState);
   void idbSet(IDB_KEY_BANKS_SEEDED, banksSeededState);
   void idbSet(IDB_KEY_SETTINGS, settingsState);
@@ -311,6 +332,10 @@ function normalizeEntries(
       typeof obj.createdAt === "number" && Number.isFinite(obj.createdAt)
         ? obj.createdAt
         : Date.now();
+    const recurringId =
+      typeof obj.recurringId === "string" && obj.recurringId.length > 0
+        ? obj.recurringId
+        : undefined;
     out.push({
       id,
       kind,
@@ -321,6 +346,7 @@ function normalizeEntries(
       toBankId,
       date,
       createdAt,
+      ...(recurringId ? { recurringId } : {}),
     });
   }
   return out;
@@ -371,6 +397,229 @@ function normalizeTemplates(
   return out;
 }
 
+function normalizeRecurring(
+  raw: unknown,
+  validTagIds: Set<number>,
+  validBankIds: Set<string>,
+): RecurringRule[] {
+  if (!Array.isArray(raw)) return [];
+  const fallbackDate = currentDayKey();
+  const out: RecurringRule[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Partial<RecurringRule>;
+    const frequency: RecurringFrequency =
+      obj.frequency === "quarterly" || obj.frequency === "yearly"
+        ? obj.frequency
+        : "monthly";
+    const month =
+      typeof obj.month === "number" &&
+      Number.isInteger(obj.month) &&
+      obj.month >= 0 &&
+      obj.month <= 11
+        ? obj.month
+        : todayRef().m;
+    const day =
+      typeof obj.day === "number" &&
+      Number.isInteger(obj.day) &&
+      obj.day >= 1 &&
+      obj.day <= 31
+        ? obj.day
+        : todayRef().d;
+    const kind: EntryKind =
+      obj.kind === "income" || obj.kind === "transfer" ? obj.kind : "expense";
+    const amount = Number(obj.amount);
+    if (!Number.isFinite(amount) || amount <= 0) continue;
+    const id =
+      typeof obj.id === "string" && obj.id.length > 0
+        ? obj.id
+        : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    const label =
+      typeof obj.label === "string" ? obj.label.trim().slice(0, 120) : "";
+    const tagIds = normalizeTagIds(obj.tagIds, null, validTagIds);
+    const bankId =
+      typeof obj.bankId === "string" && validBankIds.has(obj.bankId)
+        ? obj.bankId
+        : null;
+    const toBankId =
+      kind === "transfer" &&
+      typeof obj.toBankId === "string" &&
+      validBankIds.has(obj.toBankId) &&
+      obj.toBankId !== bankId
+        ? obj.toBankId
+        : null;
+    const lastAppliedDate =
+      typeof obj.lastAppliedDate === "string" &&
+      parseDateKey(obj.lastAppliedDate)
+        ? obj.lastAppliedDate
+        : fallbackDate;
+    out.push({
+      id,
+      frequency,
+      month,
+      day,
+      kind,
+      amount: Math.round(amount * 100) / 100,
+      label,
+      tagIds,
+      bankId,
+      toBankId,
+      lastAppliedDate,
+    });
+  }
+  return out;
+}
+
+function isRuleDueInMonth(rule: RecurringRule, month: number): boolean {
+  if (rule.frequency === "monthly") return true;
+  if (rule.frequency === "quarterly") {
+    return (((month - rule.month) % 3) + 3) % 3 === 0;
+  }
+  return month === rule.month;
+}
+
+function recurringPeriodKey(
+  rule: RecurringRule,
+  year: number,
+  month: number,
+): string {
+  if (rule.frequency === "monthly") return `M:${year}-${month}`;
+  if (rule.frequency === "quarterly") {
+    return `Q:${Math.floor((year * 12 + month - rule.month) / 3)}`;
+  }
+  return `Y:${year}`;
+}
+
+function hasEntryForRecurringPeriod(
+  entries: Entry[],
+  rule: RecurringRule,
+  year: number,
+  month: number,
+): boolean {
+  const targetPeriod = recurringPeriodKey(rule, year, month);
+  const toBank = rule.kind === "transfer" ? rule.toBankId : null;
+  for (const e of entries) {
+    const parsed = parseDateKey(e.date);
+    if (!parsed) continue;
+    if (recurringPeriodKey(rule, parsed.y, parsed.m) !== targetPeriod) continue;
+    if (e.recurringId === rule.id) return true;
+    if (
+      e.kind === rule.kind &&
+      e.amount === rule.amount &&
+      e.label === rule.label &&
+      e.bankId === rule.bankId &&
+      e.toBankId === toBank
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function getPendingRecurringForMonth(
+  recurring: RecurringRule[],
+  entries: Entry[],
+  year: number,
+  month: number,
+): { rule: RecurringRule; date: string }[] {
+  const maxDay = daysInMonth(year, month);
+  const out: { rule: RecurringRule; date: string }[] = [];
+  for (const rule of recurring) {
+    if (!isRuleDueInMonth(rule, month)) continue;
+    if (hasEntryForRecurringPeriod(entries, rule, year, month)) continue;
+    const occDate = toDateKey(year, month, Math.min(rule.day, maxDay));
+    out.push({ rule, date: occDate });
+  }
+  return out;
+}
+
+function nextOccurrenceDate(rule: RecurringRule): string {
+  const parsed = parseDateKey(rule.lastAppliedDate) ?? todayRef();
+  if (rule.frequency === "monthly") {
+    const rawMonth = parsed.m + 1;
+    const nextY = parsed.y + Math.floor(rawMonth / 12);
+    const nextM = rawMonth % 12;
+    return toDateKey(
+      nextY,
+      nextM,
+      Math.min(rule.day, daysInMonth(nextY, nextM)),
+    );
+  }
+  if (rule.frequency === "quarterly") {
+    for (let offset = 0; offset <= 4; offset++) {
+      const totalM = parsed.y * 12 + parsed.m + offset;
+      const candY = Math.floor(totalM / 12);
+      const candM = totalM % 12;
+      if ((((candM - rule.month) % 3) + 3) % 3 !== 0) continue;
+      const candDate = toDateKey(
+        candY,
+        candM,
+        Math.min(rule.day, daysInMonth(candY, candM)),
+      );
+      if (candDate > rule.lastAppliedDate) return candDate;
+    }
+  }
+  const sameYearDate = toDateKey(
+    parsed.y,
+    rule.month,
+    Math.min(rule.day, daysInMonth(parsed.y, rule.month)),
+  );
+  if (sameYearDate > rule.lastAppliedDate) return sameYearDate;
+  const nextY = parsed.y + 1;
+  return toDateKey(
+    nextY,
+    rule.month,
+    Math.min(rule.day, daysInMonth(nextY, rule.month)),
+  );
+}
+
+function applyDueRecurring(): number {
+  const todayKey = currentDayKey();
+  let addedCount = 0;
+  const newEntries: Entry[] = [];
+
+  recurringState = recurringState.map((rule) => {
+    let curRule = rule;
+    let guard = 0;
+    while (guard < 60) {
+      const nextDate = nextOccurrenceDate(curRule);
+      if (nextDate > todayKey) break;
+      guard += 1;
+      const parsedNext = parseDateKey(nextDate);
+      if (
+        parsedNext &&
+        !hasEntryForRecurringPeriod(
+          [...newEntries, ...entriesState],
+          curRule,
+          parsedNext.y,
+          parsedNext.m,
+        )
+      ) {
+        addedCount += 1;
+        newEntries.push({
+          id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}-${addedCount}`,
+          kind: curRule.kind,
+          amount: curRule.amount,
+          label: curRule.label,
+          tagIds: [...curRule.tagIds],
+          bankId: curRule.bankId,
+          toBankId: curRule.kind === "transfer" ? curRule.toBankId : null,
+          date: nextDate,
+          createdAt: Date.now() + addedCount,
+          recurringId: curRule.id,
+        });
+      }
+      curRule = { ...curRule, lastAppliedDate: nextDate };
+    }
+    return curRule;
+  });
+
+  if (newEntries.length > 0) {
+    entriesState = [...newEntries, ...entriesState];
+  }
+  return addedCount;
+}
+
 export function showToast(
   message: string,
   action?: ToastAction,
@@ -412,11 +661,19 @@ export async function initStore(): Promise<void> {
   let rawTags = await idbGet<unknown>(IDB_KEY_TAGS);
   let rawEntries = await idbGet<unknown>(IDB_KEY_ENTRIES);
   let rawTemplates = await idbGet<unknown>(IDB_KEY_TEMPLATES);
+  let rawRecurring = await idbGet<unknown>(IDB_KEY_RECURRING);
   let rawBanks = await idbGet<unknown>(IDB_KEY_BANKS);
   let rawBanksSeeded = await idbGet<boolean>(IDB_KEY_BANKS_SEEDED);
   let rawSettings = await idbGet<unknown>(IDB_KEY_SETTINGS);
 
-  if (!rawTags && !rawEntries && !rawTemplates && !rawBanks && !rawSettings) {
+  if (
+    !rawTags &&
+    !rawEntries &&
+    !rawTemplates &&
+    !rawRecurring &&
+    !rawBanks &&
+    !rawSettings
+  ) {
     try {
       const lsRaw = localStorage.getItem(LS_KEY);
       if (lsRaw) {
@@ -424,6 +681,7 @@ export async function initStore(): Promise<void> {
           tags?: unknown;
           entries?: unknown;
           templates?: unknown;
+          recurring?: unknown;
           banks?: unknown;
           banksSeeded?: boolean;
           settings?: unknown;
@@ -431,6 +689,7 @@ export async function initStore(): Promise<void> {
         rawTags = parsed.tags ?? null;
         rawEntries = parsed.entries ?? null;
         rawTemplates = parsed.templates ?? null;
+        rawRecurring = parsed.recurring ?? null;
         rawBanks = parsed.banks ?? null;
         rawBanksSeeded = parsed.banksSeeded ?? null;
         rawSettings = parsed.settings ?? null;
@@ -452,6 +711,8 @@ export async function initStore(): Promise<void> {
   const validBankIds = new Set(banksState.map((b) => b.id));
   entriesState = normalizeEntries(rawEntries, validTagIds, validBankIds);
   templatesState = normalizeTemplates(rawTemplates, validTagIds, validBankIds);
+  recurringState = normalizeRecurring(rawRecurring, validTagIds, validBankIds);
+  const autoAdded = applyDueRecurring();
   settingsState = normalizeSettings(rawSettings as Partial<Settings> | null);
   if (
     settingsState.defaultBankId !== null &&
@@ -484,6 +745,11 @@ export async function initStore(): Promise<void> {
 
   persistAll();
   notify();
+  if (autoAdded > 0) {
+    showToast(
+      `Added ${autoAdded} recurring ${autoAdded === 1 ? "entry" : "entries"}`,
+    );
+  }
 }
 
 export const storeActions = {
@@ -575,6 +841,7 @@ export const storeActions = {
     tagIds: number[],
     bankId: string | null = null,
     toBankId: string | null = null,
+    recurringId?: string,
   ): Entry | null {
     const rounded = Math.round(amount * 100) / 100;
     if (!Number.isFinite(rounded) || rounded <= 0) return null;
@@ -606,6 +873,7 @@ export const storeActions = {
       toBankId: validToBankId,
       date,
       createdAt: Date.now(),
+      ...(recurringId ? { recurringId } : {}),
     };
     entriesState = [item, ...entriesState];
     triggerFeedback(settingsState, "on");
@@ -938,6 +1206,226 @@ export const storeActions = {
       },
     });
   },
+  addRecurring(data: {
+    frequency: RecurringFrequency;
+    month: number;
+    day: number;
+    kind: EntryKind;
+    amount: number;
+    label: string;
+    tagIds: number[];
+    bankId: string | null;
+    toBankId?: string | null;
+    lastAppliedDate?: string;
+  }): RecurringRule | null {
+    const rounded = Math.round(data.amount * 100) / 100;
+    if (!Number.isFinite(rounded) || rounded <= 0) return null;
+    const cleanLabel = data.label.trim().slice(0, 120);
+    const validSet = new Set(tagsState.map((t) => t.id));
+    const cleanTagIds = Array.from(
+      new Set(data.tagIds.filter((id) => validSet.has(id))),
+    ).sort((a, b) => a - b);
+    const validBankId =
+      data.bankId !== null && banksState.some((b) => b.id === data.bankId)
+        ? data.bankId
+        : null;
+    const validToBankId =
+      data.kind === "transfer" &&
+      data.toBankId &&
+      data.toBankId !== validBankId &&
+      banksState.some((b) => b.id === data.toBankId)
+        ? data.toBankId
+        : null;
+    const month = Math.max(0, Math.min(11, Math.trunc(data.month)));
+    const day = Math.max(1, Math.min(31, Math.trunc(data.day)));
+    const lastAppliedDate =
+      data.lastAppliedDate && parseDateKey(data.lastAppliedDate)
+        ? data.lastAppliedDate
+        : currentDayKey();
+
+    const rule: RecurringRule = {
+      id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+      frequency: data.frequency,
+      month,
+      day,
+      kind: data.kind,
+      amount: rounded,
+      label: cleanLabel,
+      tagIds: cleanTagIds,
+      bankId: validBankId,
+      toBankId: validToBankId,
+      lastAppliedDate,
+    };
+    recurringState = [rule, ...recurringState];
+    persistAll();
+    notify();
+    return rule;
+  },
+  updateRecurring(
+    id: string,
+    patch: Partial<
+      Pick<
+        RecurringRule,
+        | "frequency"
+        | "month"
+        | "day"
+        | "kind"
+        | "amount"
+        | "label"
+        | "tagIds"
+        | "bankId"
+        | "toBankId"
+      >
+    >,
+  ): void {
+    const validSet = new Set(tagsState.map((t) => t.id));
+    const validBanks = new Set(banksState.map((b) => b.id));
+    recurringState = recurringState.map((rule) => {
+      if (rule.id !== id) return rule;
+      const nextFrequency: RecurringFrequency =
+        patch.frequency === "monthly" ||
+        patch.frequency === "quarterly" ||
+        patch.frequency === "yearly"
+          ? patch.frequency
+          : rule.frequency;
+      const nextMonth =
+        patch.month !== undefined
+          ? Math.max(0, Math.min(11, Math.trunc(patch.month)))
+          : rule.month;
+      const nextDay =
+        patch.day !== undefined
+          ? Math.max(1, Math.min(31, Math.trunc(patch.day)))
+          : rule.day;
+      const nextKind: EntryKind =
+        patch.kind === "income" ||
+        patch.kind === "expense" ||
+        patch.kind === "transfer"
+          ? patch.kind
+          : rule.kind;
+      const nextAmount =
+        patch.amount !== undefined
+          ? Math.round(patch.amount * 100) / 100
+          : rule.amount;
+      if (!Number.isFinite(nextAmount) || nextAmount <= 0) return rule;
+      const nextLabel =
+        patch.label !== undefined
+          ? patch.label.trim().slice(0, 120)
+          : rule.label;
+      const nextTagIds =
+        patch.tagIds !== undefined
+          ? Array.from(
+              new Set(patch.tagIds.filter((tid) => validSet.has(tid))),
+            ).sort((a, b) => a - b)
+          : rule.tagIds;
+      const nextBankId =
+        patch.bankId !== undefined
+          ? patch.bankId !== null && validBanks.has(patch.bankId)
+            ? patch.bankId
+            : null
+          : rule.bankId;
+      const rawToBankId =
+        patch.toBankId !== undefined ? patch.toBankId : rule.toBankId;
+      const nextToBankId =
+        nextKind === "transfer" &&
+        rawToBankId !== null &&
+        rawToBankId !== nextBankId &&
+        validBanks.has(rawToBankId)
+          ? rawToBankId
+          : null;
+      return {
+        ...rule,
+        frequency: nextFrequency,
+        month: nextMonth,
+        day: nextDay,
+        kind: nextKind,
+        amount: nextAmount,
+        label: nextLabel,
+        tagIds: nextTagIds,
+        bankId: nextBankId,
+        toBankId: nextToBankId,
+      };
+    });
+    triggerFeedback(settingsState, "on");
+    persistAll();
+    notify();
+  },
+  deleteRecurring(id: string): void {
+    const target = recurringState.find((r) => r.id === id);
+    if (!target) return;
+    recurringState = recurringState.filter((r) => r.id !== id);
+    triggerFeedback(settingsState, "off");
+    persistAll();
+    notify();
+    showToast("Recurring removed", {
+      label: "Undo",
+      onClick: () => {
+        if (!recurringState.some((r) => r.id === target.id)) {
+          recurringState = [target, ...recurringState];
+          persistAll();
+          notify();
+        }
+      },
+    });
+  },
+  syncRecurringForMonth(year: number, month: number): void {
+    const pending = getPendingRecurringForMonth(
+      recurringState,
+      entriesState,
+      year,
+      month,
+    );
+    if (pending.length === 0) {
+      showToast("All recurring entries already synced");
+      return;
+    }
+    const prevRecurring = recurringState;
+    const now = Date.now();
+    const newEntries: Entry[] = pending.map(({ rule, date }, idx) => ({
+      id: `${now.toString(36)}-${Math.random().toString(36).slice(2, 7)}-${idx}`,
+      kind: rule.kind,
+      amount: rule.amount,
+      label: rule.label,
+      tagIds: [...rule.tagIds],
+      bankId: rule.bankId,
+      toBankId: rule.kind === "transfer" ? rule.toBankId : null,
+      date,
+      createdAt: now + idx,
+      recurringId: rule.id,
+    }));
+    const createdIds = new Set(newEntries.map((e) => e.id));
+    const appliedByRule = new Map(pending.map((p) => [p.rule.id, p.date]));
+
+    recurringState = recurringState.map((rule) => {
+      const occDate = appliedByRule.get(rule.id);
+      if (!occDate) return rule;
+      if (!rule.lastAppliedDate || occDate > rule.lastAppliedDate) {
+        return { ...rule, lastAppliedDate: occDate };
+      }
+      return rule;
+    });
+    entriesState = [...newEntries, ...entriesState];
+    triggerFeedback(settingsState, "on");
+    persistAll();
+    notify();
+
+    showToast(
+      `Synced ${newEntries.length} recurring ${newEntries.length === 1 ? "entry" : "entries"}`,
+      {
+        label: "Undo",
+        onClick: () => {
+          entriesState = entriesState.filter((e) => !createdIds.has(e.id));
+          const prevMap = new Map(prevRecurring.map((r) => [r.id, r]));
+          recurringState = recurringState.map((r) => {
+            if (!appliedByRule.has(r.id)) return r;
+            const snap = prevMap.get(r.id);
+            return snap ? { ...r, lastAppliedDate: snap.lastAppliedDate } : r;
+          });
+          persistAll();
+          notify();
+        },
+      },
+    );
+  },
   addBank(name: string, balance: number): void {
     const trimmed = name.trim().slice(0, 40);
     if (!trimmed) return;
@@ -1007,6 +1495,7 @@ export const storeActions = {
     if (!target) return;
     const prevEntries = entriesState;
     const prevTemplates = templatesState;
+    const prevRecurring = recurringState;
     const prevDefaultBankId = settingsState.defaultBankId;
     banksState = banksState.filter((b) => b.id !== id);
     entriesState = entriesState.map((e) =>
@@ -1027,6 +1516,15 @@ export const storeActions = {
           }
         : t,
     );
+    recurringState = recurringState.map((r) =>
+      r.bankId === id || r.toBankId === id
+        ? {
+            ...r,
+            bankId: r.bankId === id ? null : r.bankId,
+            toBankId: r.toBankId === id ? null : r.toBankId,
+          }
+        : r,
+    );
     if (settingsState.defaultBankId === id) {
       settingsState = { ...settingsState, defaultBankId: null };
     }
@@ -1040,6 +1538,7 @@ export const storeActions = {
           banksState = [...banksState, target];
           entriesState = prevEntries;
           templatesState = prevTemplates;
+          recurringState = prevRecurring;
           if (prevDefaultBankId === target.id) {
             settingsState = { ...settingsState, defaultBankId: target.id };
           }
@@ -1085,6 +1584,7 @@ export const storeActions = {
     const removed = tagsState[idx];
     const prevEntries = entriesState;
     const prevTemplates = templatesState;
+    const prevRecurring = recurringState;
 
     tagsState = tagsState.filter((t) => t.id !== id);
     selectedTagIdsState = selectedTagIdsState.filter((tid) => tid !== id);
@@ -1097,6 +1597,11 @@ export const storeActions = {
       t.tagIds.includes(id)
         ? { ...t, tagIds: t.tagIds.filter((tid) => tid !== id) }
         : t,
+    );
+    recurringState = recurringState.map((r) =>
+      r.tagIds.includes(id)
+        ? { ...r, tagIds: r.tagIds.filter((tid) => tid !== id) }
+        : r,
     );
 
     triggerFeedback(settingsState, "off");
@@ -1111,6 +1616,7 @@ export const storeActions = {
         tagsState = restored;
         entriesState = prevEntries;
         templatesState = prevTemplates;
+        recurringState = prevRecurring;
         persistAll();
         notify();
       },
@@ -1142,6 +1648,7 @@ export const storeActions = {
         tags: tagsState,
         entries: entriesState,
         templates: templatesState,
+        recurring: recurringState,
         banks: banksState,
         settings: settingsState,
       },
@@ -1183,6 +1690,7 @@ export const storeActions = {
         tags?: unknown;
         entries?: unknown;
         templates?: unknown;
+        recurring?: unknown;
         banks?: unknown;
         settings?: unknown;
       };
@@ -1197,12 +1705,18 @@ export const storeActions = {
         validIds,
         validBankIds,
       );
+      const recurring = normalizeRecurring(
+        parsed.recurring,
+        validIds,
+        validBankIds,
+      );
       const sets = parsed.settings
         ? normalizeSettings(parsed.settings as Partial<Settings>)
         : settingsState;
       tagsState = tags;
       entriesState = entries;
       templatesState = templates;
+      recurringState = recurring;
       banksState = banks;
       banksSeededState = true;
       settingsState =
@@ -1225,6 +1739,7 @@ export const storeActions = {
     tagsState = [];
     entriesState = [];
     templatesState = [];
+    recurringState = [];
     banksState = [createCashBank()];
     banksSeededState = true;
     settingsState = { ...DEFAULT_SETTINGS };
@@ -1264,6 +1779,7 @@ export function useStore() {
     tags: tagsState,
     entries: entriesState,
     templates: templatesState,
+    recurring: recurringState,
     banks: banksState,
     settings: settingsState,
     year: yearState,

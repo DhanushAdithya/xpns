@@ -2,14 +2,17 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { Dropdown } from "./Menu";
 import { parseDateKey, toDateKey, todayRef } from "../state/dates";
 import { EARNED_COLOR, PALETTE, SPENT_COLOR } from "../state/palette";
-import type {
-  BankAccount,
-  BulkEntryPatch,
-  Entry,
-  EntryKind,
-  FilterMode,
-  Tag,
-  Template,
+import {
+  getPendingRecurringForMonth,
+  type BankAccount,
+  type BulkEntryPatch,
+  type Entry,
+  type EntryKind,
+  type FilterMode,
+  type RecurringFrequency,
+  type RecurringRule,
+  type Tag,
+  type Template,
 } from "../state/store";
 import { formatMoney, monthNames, monthTitle } from "../ui/i18n";
 
@@ -148,6 +151,71 @@ function TagMultiDropdown(props: {
   );
 }
 
+function RecurringScheduleBar(props: {
+  frequency: RecurringFrequency;
+  month: number;
+  day: number;
+  monthsShort: string[];
+  onChangeFrequency: (freq: RecurringFrequency) => void;
+  onChangeMonth: (month: number) => void;
+  onChangeDay: (day: number) => void;
+}) {
+  return (
+    <div class="xp-rec-bar">
+      <div class="seg" role="group" aria-label="Recurring frequency">
+        {(["monthly", "quarterly", "yearly"] as const).map((freq) => (
+          <button
+            key={freq}
+            type="button"
+            aria-pressed={props.frequency === freq}
+            onClick={() => props.onChangeFrequency(freq)}
+          >
+            {freq === "monthly"
+              ? "Monthly"
+              : freq === "quarterly"
+                ? "Quarterly"
+                : "Yearly"}
+          </button>
+        ))}
+      </div>
+      {props.frequency !== "monthly" && (
+        <Dropdown
+          menuClass="xp-rec-menu"
+          label={<span class="dd-cur">{props.monthsShort[props.month]}</span>}
+        >
+          {props.monthsShort.map((name, idx) => (
+            <button
+              key={name}
+              type="button"
+              class={`dd-item${props.month === idx ? " on" : ""}`}
+              onClick={() => props.onChangeMonth(idx)}
+            >
+              <span class="dd-name">{name}</span>
+              {props.month === idx && <span class="dd-check">✓</span>}
+            </button>
+          ))}
+        </Dropdown>
+      )}
+      <Dropdown
+        menuClass="xp-rec-menu"
+        label={<span class="dd-cur">Day {props.day}</span>}
+      >
+        {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+          <button
+            key={d}
+            type="button"
+            class={`dd-item${props.day === d ? " on" : ""}`}
+            onClick={() => props.onChangeDay(d)}
+          >
+            <span class="dd-name">{d}</span>
+            {props.day === d && <span class="dd-check">✓</span>}
+          </button>
+        ))}
+      </Dropdown>
+    </div>
+  );
+}
+
 export function EntryList(props: {
   year: number;
   month: number;
@@ -155,6 +223,7 @@ export function EntryList(props: {
   banks: BankAccount[];
   defaultBankId: string | null;
   templates: Template[];
+  recurring: RecurringRule[];
   selectedTagIds: number[];
   filterMode: FilterMode;
   entries: Entry[];
@@ -169,6 +238,7 @@ export function EntryList(props: {
     tagIds: number[],
     bankId: string | null,
     toBankId?: string | null,
+    recurringId?: string,
   ) => void;
   onAddTemplate: (
     kind: EntryKind,
@@ -188,6 +258,37 @@ export function EntryList(props: {
     >,
   ) => void;
   onDeleteTemplate: (id: string) => void;
+  onAddRecurring: (data: {
+    frequency: RecurringFrequency;
+    month: number;
+    day: number;
+    kind: EntryKind;
+    amount: number;
+    label: string;
+    tagIds: number[];
+    bankId: string | null;
+    toBankId?: string | null;
+    lastAppliedDate?: string;
+  }) => RecurringRule | null;
+  onUpdateRecurring: (
+    id: string,
+    patch: Partial<
+      Pick<
+        RecurringRule,
+        | "frequency"
+        | "month"
+        | "day"
+        | "kind"
+        | "amount"
+        | "label"
+        | "tagIds"
+        | "bankId"
+        | "toBankId"
+      >
+    >,
+  ) => void;
+  onDeleteRecurring: (id: string) => void;
+  onSyncRecurring: (year: number, month: number) => void;
   onUpdateEntry: (
     id: string,
     patch: Partial<
@@ -231,6 +332,17 @@ export function EntryList(props: {
   );
   const [toBankIdInput, setToBankIdInput] = useState<string | null>(null);
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
+  const [saveAsRecurring, setSaveAsRecurring] = useState(false);
+  const [recFrequency, setRecFrequency] =
+    useState<RecurringFrequency>("monthly");
+  const [recMonth, setRecMonth] = useState(() => {
+    const p = parseDateKey(defaultDateForView(props.year, props.month));
+    return p ? p.m : today.m;
+  });
+  const [recDay, setRecDay] = useState(() => {
+    const p = parseDateKey(defaultDateForView(props.year, props.month));
+    return p ? p.d : today.d;
+  });
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editKind, setEditKind] = useState<EntryKind>("expense");
@@ -268,6 +380,17 @@ export function EntryList(props: {
   const [editTplBankId, setEditTplBankId] = useState<string | null>(null);
   const [editTplToBankId, setEditTplToBankId] = useState<string | null>(null);
 
+  const [editingRecId, setEditingRecId] = useState<string | null>(null);
+  const [editRecFreq, setEditRecFreq] = useState<RecurringFrequency>("monthly");
+  const [editRecMonth, setEditRecMonth] = useState(today.m);
+  const [editRecDay, setEditRecDay] = useState(today.d);
+  const [editRecKind, setEditRecKind] = useState<EntryKind>("expense");
+  const [editRecAmount, setEditRecAmount] = useState("");
+  const [editRecLabel, setEditRecLabel] = useState("");
+  const [editRecTagIds, setEditRecTagIds] = useState<number[]>([]);
+  const [editRecBankId, setEditRecBankId] = useState<string | null>(null);
+  const [editRecToBankId, setEditRecToBankId] = useState<string | null>(null);
+
   useEffect(() => {
     setDateInput(defaultDateForView(props.year, props.month));
     setSelectedEntryIds([]);
@@ -275,10 +398,20 @@ export function EntryList(props: {
   }, [props.year, props.month]);
 
   useEffect(() => {
+    if (saveAsRecurring) return;
+    const parsed = parseDateKey(dateInput);
+    if (parsed) {
+      setRecMonth(parsed.m);
+      setRecDay(parsed.d);
+    }
+  }, [dateInput, saveAsRecurring]);
+
+  useEffect(() => {
     const valid = new Set(props.tags.map((t) => t.id));
     setTagIdsInput((prev) => prev.filter((id) => valid.has(id)));
     setEditTagIds((prev) => prev.filter((id) => valid.has(id)));
     setEditTplTagIds((prev) => prev.filter((id) => valid.has(id)));
+    setEditRecTagIds((prev) => prev.filter((id) => valid.has(id)));
   }, [props.tags]);
 
   useEffect(() => {
@@ -293,6 +426,10 @@ export function EntryList(props: {
       setEditTplBankId(null);
     if (editTplToBankId !== null && !valid.has(editTplToBankId))
       setEditTplToBankId(null);
+    if (editRecBankId !== null && !valid.has(editRecBankId))
+      setEditRecBankId(null);
+    if (editRecToBankId !== null && !valid.has(editRecToBankId))
+      setEditRecToBankId(null);
   }, [
     props.banks,
     bankIdInput,
@@ -301,6 +438,8 @@ export function EntryList(props: {
     editToBankId,
     editTplBankId,
     editTplToBankId,
+    editRecBankId,
+    editRecToBankId,
   ]);
 
   useEffect(() => {
@@ -319,6 +458,16 @@ export function EntryList(props: {
   );
   const monthsShort = useMemo(() => monthNames(), []);
   const todayKey = toDateKey(today.y, today.m, today.d);
+  const pendingRecurringCount = useMemo(
+    () =>
+      getPendingRecurringForMonth(
+        props.recurring,
+        props.entries,
+        props.year,
+        props.month,
+      ).length,
+    [props.recurring, props.entries, props.year, props.month],
+  );
 
   const monthEntries = useMemo(() => {
     const prefix = `${props.year}-${String(props.month + 1).padStart(2, "0")}-`;
@@ -387,6 +536,20 @@ export function EntryList(props: {
     if (!isAddValid) return;
     const val = parseFloat(amountInput);
     const toBank = kind === "transfer" ? toBankIdInput : null;
+    const createdRule = saveAsRecurring
+      ? props.onAddRecurring({
+          frequency: recFrequency,
+          month: recMonth,
+          day: recDay,
+          kind,
+          amount: val,
+          label: labelInput,
+          tagIds: tagIdsInput,
+          bankId: bankIdInput,
+          toBankId: toBank,
+          lastAppliedDate: dateInput,
+        })
+      : null;
     props.onAddEntry(
       kind,
       val,
@@ -395,6 +558,7 @@ export function EntryList(props: {
       tagIdsInput,
       bankIdInput,
       toBank,
+      createdRule?.id,
     );
     if (saveAsTemplate) {
       props.onAddTemplate(
@@ -416,10 +580,11 @@ export function EntryList(props: {
     setBankIdInput(props.defaultBankId);
     setToBankIdInput(null);
     setSaveAsTemplate(false);
+    setSaveAsRecurring(false);
     setFormOpen(false);
   };
 
-  const handleQuickAddTemplate = (tpl: Template) => {
+  const handleQuickAddTemplate = (tpl: Template, recurringId?: string) => {
     props.onAddEntry(
       tpl.kind,
       tpl.amount,
@@ -428,6 +593,7 @@ export function EntryList(props: {
       tpl.tagIds,
       tpl.bankId,
       tpl.kind === "transfer" ? tpl.toBankId : null,
+      recurringId,
     );
     const parsed = parseDateKey(dateInput);
     if (parsed && (parsed.y !== props.year || parsed.m !== props.month)) {
@@ -436,6 +602,7 @@ export function EntryList(props: {
   };
 
   const startEditTemplate = (tpl: Template) => {
+    setEditingRecId(null);
     setEditingTplId(tpl.id);
     setEditTplKind(tpl.kind);
     setEditTplAmount(String(tpl.amount));
@@ -463,6 +630,49 @@ export function EntryList(props: {
       toBankId: editTplKind === "transfer" ? editTplToBankId : null,
     });
     setEditingTplId(null);
+  };
+
+  const formatRecurringSchedule = (rule: RecurringRule): string => {
+    if (rule.frequency === "monthly") return `Monthly · ${rule.day}`;
+    const freqLabel = rule.frequency === "quarterly" ? "Quarterly" : "Yearly";
+    return `${freqLabel} · ${monthsShort[rule.month]} ${rule.day}`;
+  };
+
+  const startEditRecurring = (rule: RecurringRule) => {
+    setEditingTplId(null);
+    setEditingRecId(rule.id);
+    setEditRecFreq(rule.frequency);
+    setEditRecMonth(rule.month);
+    setEditRecDay(rule.day);
+    setEditRecKind(rule.kind);
+    setEditRecAmount(String(rule.amount));
+    setEditRecLabel(rule.label);
+    setEditRecTagIds(rule.tagIds);
+    setEditRecBankId(rule.bankId);
+    setEditRecToBankId(rule.toBankId);
+  };
+
+  const isRecEditValid =
+    parseFloat(editRecAmount) > 0 &&
+    (editRecKind !== "transfer" ||
+      (editRecBankId !== null &&
+        editRecToBankId !== null &&
+        editRecBankId !== editRecToBankId));
+
+  const saveEditRecurring = () => {
+    if (!editingRecId || !isRecEditValid) return;
+    props.onUpdateRecurring(editingRecId, {
+      frequency: editRecFreq,
+      month: editRecMonth,
+      day: editRecDay,
+      kind: editRecKind,
+      amount: parseFloat(editRecAmount),
+      label: editRecLabel,
+      tagIds: editRecTagIds,
+      bankId: editRecBankId,
+      toBankId: editRecKind === "transfer" ? editRecToBankId : null,
+    });
+    setEditingRecId(null);
   };
 
   const startEdit = (item: Entry) => {
@@ -521,6 +731,7 @@ export function EntryList(props: {
         setFormOpen(false);
         setEditingId(null);
         setEditingTplId(null);
+        setEditingRecId(null);
       }
       resetBulkState();
       return next;
@@ -655,6 +866,7 @@ export function EntryList(props: {
                 setBulkMode(false);
                 resetBulkState();
                 setEditingTplId(null);
+                setEditingRecId(null);
                 setFormOpen((v) => !v);
               }}
             >
@@ -713,43 +925,74 @@ export function EntryList(props: {
         </div>
 
         <div class="mg-summary">
-          {props.filterMode === "tags" && props.selectedTagIds.length > 0 ? (
-            <span class="chart-legend-item">
-              <span class="dot" style={{ background: SPENT_COLOR }} />
-              <span class="chart-legend-label">Spent</span>
-              <b class="chart-legend-val">
-                {formatMoney(totals.spent, props.currency)}
-              </b>
-            </span>
-          ) : (
-            (() => {
-              const net = totals.earned - totals.spent;
-              return (
-                <>
-                  <span class="chart-legend-item">
-                    <span class="dot" style={{ background: EARNED_COLOR }} />
-                    <span class="chart-legend-label">Earned</span>
-                    <b class="chart-legend-val">
-                      {formatMoney(totals.earned, props.currency)}
-                    </b>
-                  </span>
-                  <span class="chart-legend-item">
-                    <span class="dot" style={{ background: SPENT_COLOR }} />
-                    <span class="chart-legend-label">Spent</span>
-                    <b class="chart-legend-val">
-                      {formatMoney(totals.spent, props.currency)}
-                    </b>
-                  </span>
-                  <span class="chart-legend-item chart-net">
-                    <span class="chart-legend-label">Net</span>
-                    <b class={`chart-legend-val${net >= 0 ? " pos" : " neg"}`}>
-                      {net >= 0 ? "+" : ""}
-                      {formatMoney(net, props.currency)}
-                    </b>
-                  </span>
-                </>
-              );
-            })()
+          <div class="mg-summary-stats">
+            {props.filterMode === "tags" && props.selectedTagIds.length > 0 ? (
+              <span class="chart-legend-item">
+                <span class="dot" style={{ background: SPENT_COLOR }} />
+                <span class="chart-legend-label">Spent</span>
+                <b class="chart-legend-val">
+                  {formatMoney(totals.spent, props.currency)}
+                </b>
+              </span>
+            ) : (
+              (() => {
+                const net = totals.earned - totals.spent;
+                return (
+                  <>
+                    <span class="chart-legend-item">
+                      <span class="dot" style={{ background: EARNED_COLOR }} />
+                      <span class="chart-legend-label">Earned</span>
+                      <b class="chart-legend-val">
+                        {formatMoney(totals.earned, props.currency)}
+                      </b>
+                    </span>
+                    <span class="chart-legend-item">
+                      <span class="dot" style={{ background: SPENT_COLOR }} />
+                      <span class="chart-legend-label">Spent</span>
+                      <b class="chart-legend-val">
+                        {formatMoney(totals.spent, props.currency)}
+                      </b>
+                    </span>
+                    <span class="chart-legend-item chart-net">
+                      <span class="chart-legend-label">Net</span>
+                      <b
+                        class={`chart-legend-val${net >= 0 ? " pos" : " neg"}`}
+                      >
+                        {net >= 0 ? "+" : ""}
+                        {formatMoney(net, props.currency)}
+                      </b>
+                    </span>
+                  </>
+                );
+              })()
+            )}
+          </div>
+          {pendingRecurringCount > 0 && (
+            <button
+              type="button"
+              class="xp-sync-btn"
+              title={`Sync ${pendingRecurringCount} pending recurring ${pendingRecurringCount === 1 ? "entry" : "entries"} for ${monthTitle(props.year, props.month)}`}
+              onClick={() => props.onSyncRecurring(props.year, props.month)}
+            >
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.1"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <polyline points="17 1 21 5 17 9" />
+                <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+                <polyline points="7 23 3 19 7 15" />
+                <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+              </svg>
+              <span>Sync recurring</span>
+              <span class="xp-sync-cnt">{pendingRecurringCount}</span>
+            </button>
           )}
         </div>
       </div>
@@ -1289,6 +1532,251 @@ export function EntryList(props: {
             )}
           </div>
 
+          <div class="xp-tpl-sec">
+            <span class="xp-tpl-title">Recurring</span>
+            {props.recurring.length === 0 ? (
+              <span class="xp-tpl-hint">
+                Mark an entry as recurring below to schedule monthly, quarterly,
+                or yearly repeats
+              </span>
+            ) : (
+              <div class="xp-tpl-list">
+                {props.recurring.map((rule) => {
+                  const recTags = rule.tagIds
+                    .map((tid) => tagMap.get(tid))
+                    .filter((t): t is Tag => Boolean(t));
+                  const fromBank =
+                    rule.bankId !== null ? bankMap.get(rule.bankId) : undefined;
+                  const toBank =
+                    rule.kind === "transfer" && rule.toBankId !== null
+                      ? bankMap.get(rule.toBankId)
+                      : undefined;
+                  const recDot =
+                    rule.kind === "transfer"
+                      ? "var(--muted)"
+                      : recTags[0]
+                        ? PALETTE[recTags[0].color]
+                        : rule.kind === "income"
+                          ? EARNED_COLOR
+                          : SPENT_COLOR;
+                  const recLabel =
+                    rule.label ||
+                    (rule.kind === "transfer"
+                      ? `${fromBank?.name ?? "None"} → ${toBank?.name ?? "None"}`
+                      : recTags.map((t) => t.name).join(", ") ||
+                        (rule.kind === "income" ? "Earned" : "Spent"));
+                  const sched = formatRecurringSchedule(rule);
+
+                  return (
+                    <div key={rule.id} class="xp-tpl-chip">
+                      <button
+                        type="button"
+                        class="xp-tpl-btn"
+                        title={`Log ${recLabel} (${sched}) on ${dateInput}`}
+                        onClick={() => handleQuickAddTemplate(rule, rule.id)}
+                      >
+                        <span class="dot" style={{ background: recDot }} />
+                        <span class="xp-tpl-name">{recLabel}</span>
+                        <span class="xp-rec-meta">{sched}</span>
+                        <span
+                          class={`xp-tpl-amt ${rule.kind === "transfer" ? "xfer" : rule.kind === "income" ? "pos" : "neg"}`}
+                        >
+                          {rule.kind === "transfer"
+                            ? "⇄ "
+                            : rule.kind === "income"
+                              ? "+"
+                              : "-"}
+                          {formatMoney(rule.amount, props.currency)}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        class="xp-tpl-edit"
+                        aria-label={`Edit ${recLabel} recurring rule`}
+                        title="Edit recurring"
+                        onClick={() => startEditRecurring(rule)}
+                      >
+                        <svg
+                          width="10"
+                          height="10"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2.2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        class="xp-tpl-del"
+                        aria-label={`Remove ${recLabel} recurring rule`}
+                        title="Remove recurring"
+                        onClick={() => {
+                          if (editingRecId === rule.id) setEditingRecId(null);
+                          props.onDeleteRecurring(rule.id);
+                        }}
+                      >
+                        <svg
+                          width="10"
+                          height="10"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2.4"
+                          stroke-linecap="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M6 6l12 12M18 6L6 18" />
+                        </svg>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {editingRecId && (
+              <div
+                class="xp-tpl-edit-card"
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.stopPropagation();
+                    setEditingRecId(null);
+                  }
+                }}
+              >
+                <div class="xp-form-top">
+                  <div class="seg" role="group" aria-label="Recurring type">
+                    <button
+                      type="button"
+                      aria-pressed={editRecKind === "expense"}
+                      onClick={() => setEditRecKind("expense")}
+                    >
+                      Spent
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={editRecKind === "income"}
+                      onClick={() => setEditRecKind("income")}
+                    >
+                      Earned
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={editRecKind === "transfer"}
+                      onClick={() => setEditRecKind("transfer")}
+                    >
+                      Transfer
+                    </button>
+                  </div>
+                  <div class="xp-amount-wrap">
+                    <span class="xp-curr">{props.currency}</span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      inputMode="decimal"
+                      class="sh-input xp-amount-input"
+                      aria-label="Recurring amount"
+                      value={editRecAmount}
+                      onInput={(e) =>
+                        setEditRecAmount((e.target as HTMLInputElement).value)
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          saveEditRecurring();
+                        }
+                      }}
+                    />
+                  </div>
+                </div>
+                <RecurringScheduleBar
+                  frequency={editRecFreq}
+                  month={editRecMonth}
+                  day={editRecDay}
+                  monthsShort={monthsShort}
+                  onChangeFrequency={setEditRecFreq}
+                  onChangeMonth={setEditRecMonth}
+                  onChangeDay={setEditRecDay}
+                />
+                <div class="xp-form-bottom">
+                  <input
+                    type="text"
+                    class="sh-input xp-label-input"
+                    placeholder="Recurring label"
+                    maxLength={120}
+                    aria-label="Recurring label"
+                    value={editRecLabel}
+                    onInput={(e) =>
+                      setEditRecLabel((e.target as HTMLInputElement).value)
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        saveEditRecurring();
+                      }
+                    }}
+                  />
+                  <TagMultiDropdown
+                    tags={props.tags}
+                    selectedIds={editRecTagIds}
+                    onChange={setEditRecTagIds}
+                  />
+                  {editRecKind === "transfer" ? (
+                    <div class="xp-xfer-pair">
+                      <BankDropdown
+                        banks={props.banks}
+                        selectedId={editRecBankId}
+                        placeholder="From"
+                        allowNone={false}
+                        onChange={(id) => {
+                          setEditRecBankId(id);
+                          if (id !== null && id === editRecToBankId) {
+                            setEditRecToBankId(null);
+                          }
+                        }}
+                      />
+                      <span class="xp-xfer-arrow">→</span>
+                      <BankDropdown
+                        banks={props.banks}
+                        selectedId={editRecToBankId}
+                        placeholder="To"
+                        excludeId={editRecBankId}
+                        allowNone={false}
+                        onChange={setEditRecToBankId}
+                      />
+                    </div>
+                  ) : (
+                    <BankDropdown
+                      banks={props.banks}
+                      selectedId={editRecBankId}
+                      onChange={setEditRecBankId}
+                    />
+                  )}
+                  <button
+                    type="button"
+                    class="sh-btn-add xp-add-btn"
+                    disabled={!isRecEditValid}
+                    onClick={saveEditRecurring}
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    class="sh-install-btn sh-btn-secondary xp-cancel-btn"
+                    onClick={() => setEditingRecId(null)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
           <div class="xp-form-top">
             <div class="seg" role="group" aria-label="Entry type">
               <button
@@ -1410,6 +1898,18 @@ export function EntryList(props: {
               <span>Template</span>
             </button>
             <button
+              type="button"
+              class={`xp-tpl-toggle${saveAsRecurring ? " on" : ""}`}
+              aria-pressed={saveAsRecurring}
+              onClick={() => setSaveAsRecurring((v) => !v)}
+              title="Repeat this entry on a monthly, quarterly, or yearly schedule"
+            >
+              <span class={`dd-chk-box${saveAsRecurring ? " on" : ""}`}>
+                {saveAsRecurring && "✓"}
+              </span>
+              <span>Recurring</span>
+            </button>
+            <button
               type="submit"
               class="sh-btn-add xp-add-btn"
               disabled={!isAddValid}
@@ -1417,6 +1917,17 @@ export function EntryList(props: {
               Add
             </button>
           </div>
+          {saveAsRecurring && (
+            <RecurringScheduleBar
+              frequency={recFrequency}
+              month={recMonth}
+              day={recDay}
+              monthsShort={monthsShort}
+              onChangeFrequency={setRecFrequency}
+              onChangeMonth={setRecMonth}
+              onChangeDay={setRecDay}
+            />
+          )}
         </form>
       )}
 

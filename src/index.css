@@ -484,10 +484,47 @@ button:focus-visible,
 .mg-summary {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 6px 12px;
+  gap: 6px 10px;
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
+}
+.mg-summary-stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.xp-sync-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  margin-left: auto;
+  border: 1px solid var(--text);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 0.1s;
+}
+.xp-sync-btn:hover {
+  background: var(--hover);
+}
+.xp-sync-cnt {
+  display: inline-grid;
+  place-items: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
 }
 .mg-sum-earned {
   color: var(--earned);
@@ -749,6 +786,26 @@ button:focus-visible,
 .xp-tpl-toggle.on {
   border-color: var(--text);
   color: var(--text);
+}
+.xp-rec-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.xp-rec-bar .dd-btn {
+  height: 34px;
+}
+.xp-rec-menu {
+  min-width: 110px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.xp-rec-meta {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .xp-empty {
