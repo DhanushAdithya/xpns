@@ -150,6 +150,7 @@ export function App() {
           onNextMonth={ui.nextMonth}
           onAddEntry={ui.addEntry}
           onAddTemplate={ui.addTemplate}
+          onUpdateTemplate={ui.updateTemplate}
           onDeleteTemplate={ui.deleteTemplate}
           onUpdateEntry={ui.updateEntry}
           onBulkUpdateEntries={ui.bulkUpdateEntries}

@@ -704,6 +704,7 @@ button:focus-visible,
 .xp-tpl-amt.xfer {
   color: var(--muted);
 }
+.xp-tpl-edit,
 .xp-tpl-del {
   display: grid;
   place-items: center;
@@ -712,9 +713,22 @@ button:focus-visible,
   border-left: 1px solid var(--line);
   color: var(--muted);
 }
+.xp-tpl-edit:hover {
+  color: var(--text);
+  background: var(--hover);
+}
 .xp-tpl-del:hover {
   color: #ef4444;
   background: rgba(239, 68, 68, 0.12);
+}
+.xp-tpl-edit-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  background: var(--cell-dim);
 }
 .xp-tpl-toggle {
   display: inline-flex;

@@ -857,6 +857,69 @@ export const storeActions = {
     persistAll();
     notify();
   },
+  updateTemplate(
+    id: string,
+    patch: Partial<
+      Pick<
+        Template,
+        "kind" | "amount" | "label" | "tagIds" | "bankId" | "toBankId"
+      >
+    >,
+  ): void {
+    const validSet = new Set(tagsState.map((t) => t.id));
+    const validBanks = new Set(banksState.map((b) => b.id));
+    templatesState = templatesState.map((tpl) => {
+      if (tpl.id !== id) return tpl;
+      const nextKind: EntryKind =
+        patch.kind === "income" ||
+        patch.kind === "expense" ||
+        patch.kind === "transfer"
+          ? patch.kind
+          : tpl.kind;
+      const nextAmount =
+        patch.amount !== undefined
+          ? Math.round(patch.amount * 100) / 100
+          : tpl.amount;
+      if (!Number.isFinite(nextAmount) || nextAmount <= 0) return tpl;
+      const nextLabel =
+        patch.label !== undefined
+          ? patch.label.trim().slice(0, 120)
+          : tpl.label;
+      const nextTagIds =
+        patch.tagIds !== undefined
+          ? Array.from(
+              new Set(patch.tagIds.filter((tid) => validSet.has(tid))),
+            ).sort((a, b) => a - b)
+          : tpl.tagIds;
+      const nextBankId =
+        patch.bankId !== undefined
+          ? patch.bankId !== null && validBanks.has(patch.bankId)
+            ? patch.bankId
+            : null
+          : tpl.bankId;
+      const rawToBankId =
+        patch.toBankId !== undefined ? patch.toBankId : tpl.toBankId;
+      const nextToBankId =
+        nextKind === "transfer" &&
+        rawToBankId !== null &&
+        rawToBankId !== nextBankId &&
+        validBanks.has(rawToBankId)
+          ? rawToBankId
+          : null;
+      return {
+        ...tpl,
+        kind: nextKind,
+        amount: nextAmount,
+        label: nextLabel,
+        tagIds: nextTagIds,
+        bankId: nextBankId,
+        toBankId: nextToBankId,
+      };
+    });
+    triggerFeedback(settingsState, "on");
+    persistAll();
+    notify();
+  },
   deleteTemplate(id: string): void {
     const target = templatesState.find((t) => t.id === id);
     if (!target) return;

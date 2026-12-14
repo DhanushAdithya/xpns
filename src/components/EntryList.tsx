@@ -178,6 +178,15 @@ export function EntryList(props: {
     bankId: string | null,
     toBankId?: string | null,
   ) => void;
+  onUpdateTemplate: (
+    id: string,
+    patch: Partial<
+      Pick<
+        Template,
+        "kind" | "amount" | "label" | "tagIds" | "bankId" | "toBankId"
+      >
+    >,
+  ) => void;
   onDeleteTemplate: (id: string) => void;
   onUpdateEntry: (
     id: string,
@@ -251,6 +260,14 @@ export function EntryList(props: {
   const [mergeLabel, setMergeLabel] = useState("");
   const [mergeTagIds, setMergeTagIds] = useState<number[]>([]);
 
+  const [editingTplId, setEditingTplId] = useState<string | null>(null);
+  const [editTplKind, setEditTplKind] = useState<EntryKind>("expense");
+  const [editTplAmount, setEditTplAmount] = useState("");
+  const [editTplLabel, setEditTplLabel] = useState("");
+  const [editTplTagIds, setEditTplTagIds] = useState<number[]>([]);
+  const [editTplBankId, setEditTplBankId] = useState<string | null>(null);
+  const [editTplToBankId, setEditTplToBankId] = useState<string | null>(null);
+
   useEffect(() => {
     setDateInput(defaultDateForView(props.year, props.month));
     setSelectedEntryIds([]);
@@ -261,6 +278,7 @@ export function EntryList(props: {
     const valid = new Set(props.tags.map((t) => t.id));
     setTagIdsInput((prev) => prev.filter((id) => valid.has(id)));
     setEditTagIds((prev) => prev.filter((id) => valid.has(id)));
+    setEditTplTagIds((prev) => prev.filter((id) => valid.has(id)));
   }, [props.tags]);
 
   useEffect(() => {
@@ -271,7 +289,19 @@ export function EntryList(props: {
     if (editBankId !== null && !valid.has(editBankId)) setEditBankId(null);
     if (editToBankId !== null && !valid.has(editToBankId))
       setEditToBankId(null);
-  }, [props.banks, bankIdInput, toBankIdInput, editBankId, editToBankId]);
+    if (editTplBankId !== null && !valid.has(editTplBankId))
+      setEditTplBankId(null);
+    if (editTplToBankId !== null && !valid.has(editTplToBankId))
+      setEditTplToBankId(null);
+  }, [
+    props.banks,
+    bankIdInput,
+    toBankIdInput,
+    editBankId,
+    editToBankId,
+    editTplBankId,
+    editTplToBankId,
+  ]);
 
   useEffect(() => {
     if (!formOpen) {
@@ -405,6 +435,36 @@ export function EntryList(props: {
     }
   };
 
+  const startEditTemplate = (tpl: Template) => {
+    setEditingTplId(tpl.id);
+    setEditTplKind(tpl.kind);
+    setEditTplAmount(String(tpl.amount));
+    setEditTplLabel(tpl.label);
+    setEditTplTagIds(tpl.tagIds);
+    setEditTplBankId(tpl.bankId);
+    setEditTplToBankId(tpl.toBankId);
+  };
+
+  const isTplEditValid =
+    parseFloat(editTplAmount) > 0 &&
+    (editTplKind !== "transfer" ||
+      (editTplBankId !== null &&
+        editTplToBankId !== null &&
+        editTplBankId !== editTplToBankId));
+
+  const saveEditTemplate = () => {
+    if (!editingTplId || !isTplEditValid) return;
+    props.onUpdateTemplate(editingTplId, {
+      kind: editTplKind,
+      amount: parseFloat(editTplAmount),
+      label: editTplLabel,
+      tagIds: editTplTagIds,
+      bankId: editTplBankId,
+      toBankId: editTplKind === "transfer" ? editTplToBankId : null,
+    });
+    setEditingTplId(null);
+  };
+
   const startEdit = (item: Entry) => {
     setEditingId(item.id);
     setEditKind(item.kind);
@@ -460,6 +520,7 @@ export function EntryList(props: {
       if (next) {
         setFormOpen(false);
         setEditingId(null);
+        setEditingTplId(null);
       }
       resetBulkState();
       return next;
@@ -593,6 +654,7 @@ export function EntryList(props: {
               onClick={() => {
                 setBulkMode(false);
                 resetBulkState();
+                setEditingTplId(null);
                 setFormOpen((v) => !v);
               }}
             >
@@ -1050,10 +1112,34 @@ export function EntryList(props: {
                       </button>
                       <button
                         type="button"
+                        class="xp-tpl-edit"
+                        aria-label={`Edit ${tplLabel} template`}
+                        title="Edit template"
+                        onClick={() => startEditTemplate(tpl)}
+                      >
+                        <svg
+                          width="10"
+                          height="10"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2.2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
                         class="xp-tpl-del"
                         aria-label={`Remove ${tplLabel} template`}
                         title="Remove template"
-                        onClick={() => props.onDeleteTemplate(tpl.id)}
+                        onClick={() => {
+                          if (editingTplId === tpl.id) setEditingTplId(null);
+                          props.onDeleteTemplate(tpl.id);
+                        }}
                       >
                         <svg
                           width="10"
@@ -1071,6 +1157,134 @@ export function EntryList(props: {
                     </div>
                   );
                 })}
+              </div>
+            )}
+            {editingTplId && (
+              <div
+                class="xp-tpl-edit-card"
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.stopPropagation();
+                    setEditingTplId(null);
+                  }
+                }}
+              >
+                <div class="xp-form-top">
+                  <div class="seg" role="group" aria-label="Template type">
+                    <button
+                      type="button"
+                      aria-pressed={editTplKind === "expense"}
+                      onClick={() => setEditTplKind("expense")}
+                    >
+                      Spent
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={editTplKind === "income"}
+                      onClick={() => setEditTplKind("income")}
+                    >
+                      Earned
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={editTplKind === "transfer"}
+                      onClick={() => setEditTplKind("transfer")}
+                    >
+                      Transfer
+                    </button>
+                  </div>
+                  <div class="xp-amount-wrap">
+                    <span class="xp-curr">{props.currency}</span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      inputMode="decimal"
+                      class="sh-input xp-amount-input"
+                      aria-label="Template amount"
+                      value={editTplAmount}
+                      onInput={(e) =>
+                        setEditTplAmount((e.target as HTMLInputElement).value)
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          saveEditTemplate();
+                        }
+                      }}
+                    />
+                  </div>
+                </div>
+                <div class="xp-form-bottom">
+                  <input
+                    type="text"
+                    class="sh-input xp-label-input"
+                    placeholder="Template label"
+                    maxLength={120}
+                    aria-label="Template label"
+                    value={editTplLabel}
+                    onInput={(e) =>
+                      setEditTplLabel((e.target as HTMLInputElement).value)
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        saveEditTemplate();
+                      }
+                    }}
+                  />
+                  <TagMultiDropdown
+                    tags={props.tags}
+                    selectedIds={editTplTagIds}
+                    onChange={setEditTplTagIds}
+                  />
+                  {editTplKind === "transfer" ? (
+                    <div class="xp-xfer-pair">
+                      <BankDropdown
+                        banks={props.banks}
+                        selectedId={editTplBankId}
+                        placeholder="From"
+                        allowNone={false}
+                        onChange={(id) => {
+                          setEditTplBankId(id);
+                          if (id !== null && id === editTplToBankId) {
+                            setEditTplToBankId(null);
+                          }
+                        }}
+                      />
+                      <span class="xp-xfer-arrow">→</span>
+                      <BankDropdown
+                        banks={props.banks}
+                        selectedId={editTplToBankId}
+                        placeholder="To"
+                        excludeId={editTplBankId}
+                        allowNone={false}
+                        onChange={setEditTplToBankId}
+                      />
+                    </div>
+                  ) : (
+                    <BankDropdown
+                      banks={props.banks}
+                      selectedId={editTplBankId}
+                      onChange={setEditTplBankId}
+                    />
+                  )}
+                  <button
+                    type="button"
+                    class="sh-btn-add xp-add-btn"
+                    disabled={!isTplEditValid}
+                    onClick={saveEditTemplate}
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    class="sh-install-btn sh-btn-secondary xp-cancel-btn"
+                    onClick={() => setEditingTplId(null)}
+                  >
+                    Cancel
+                  </button>
+                </div>
               </div>
             )}
           </div>
