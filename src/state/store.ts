@@ -886,7 +886,14 @@ export const storeActions = {
     patch: Partial<
       Pick<
         Entry,
-        "kind" | "amount" | "date" | "label" | "tagIds" | "bankId" | "toBankId"
+        | "kind"
+        | "amount"
+        | "date"
+        | "label"
+        | "tagIds"
+        | "bankId"
+        | "toBankId"
+        | "recurringId"
       >
     >,
   ): void {
@@ -930,6 +937,8 @@ export const storeActions = {
         validBanks.has(rawToBankId)
           ? rawToBankId
           : null;
+      const nextRecurringId =
+        patch.recurringId !== undefined ? patch.recurringId : entry.recurringId;
       return {
         ...entry,
         kind: nextKind,
@@ -939,6 +948,7 @@ export const storeActions = {
         tagIds: nextTagIds,
         bankId: nextBankId,
         toBankId: nextToBankId,
+        ...(nextRecurringId ? { recurringId: nextRecurringId } : {}),
       };
     });
     triggerFeedback(settingsState, "on");

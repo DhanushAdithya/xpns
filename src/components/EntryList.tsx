@@ -295,7 +295,14 @@ export function EntryList(props: {
     patch: Partial<
       Pick<
         Entry,
-        "kind" | "amount" | "date" | "label" | "tagIds" | "bankId" | "toBankId"
+        | "kind"
+        | "amount"
+        | "date"
+        | "label"
+        | "tagIds"
+        | "bankId"
+        | "toBankId"
+        | "recurringId"
       >
     >,
   ) => void;
@@ -353,6 +360,12 @@ export function EntryList(props: {
   const [editTagIds, setEditTagIds] = useState<number[]>([]);
   const [editBankId, setEditBankId] = useState<string | null>(null);
   const [editToBankId, setEditToBankId] = useState<string | null>(null);
+  const [editAsTemplate, setEditAsTemplate] = useState(false);
+  const [editAsRecurring, setEditAsRecurring] = useState(false);
+  const [editEntryRecFreq, setEditEntryRecFreq] =
+    useState<RecurringFrequency>("monthly");
+  const [editEntryRecMonth, setEditEntryRecMonth] = useState(today.m);
+  const [editEntryRecDay, setEditEntryRecDay] = useState(today.d);
 
   const [bulkMode, setBulkMode] = useState(false);
   const [selectedEntryIds, setSelectedEntryIds] = useState<string[]>([]);
@@ -406,6 +419,15 @@ export function EntryList(props: {
       setRecDay(parsed.d);
     }
   }, [dateInput, saveAsRecurring]);
+
+  useEffect(() => {
+    if (editAsRecurring) return;
+    const parsed = parseDateKey(editDate);
+    if (parsed) {
+      setEditEntryRecMonth(parsed.m);
+      setEditEntryRecDay(parsed.d);
+    }
+  }, [editDate, editAsRecurring]);
 
   useEffect(() => {
     const valid = new Set(props.tags.map((t) => t.id));
@@ -685,6 +707,12 @@ export function EntryList(props: {
     setEditTagIds(item.tagIds);
     setEditBankId(item.bankId);
     setEditToBankId(item.toBankId);
+    setEditAsTemplate(false);
+    setEditAsRecurring(false);
+    setEditEntryRecFreq("monthly");
+    const parsed = parseDateKey(item.date);
+    setEditEntryRecMonth(parsed ? parsed.m : today.m);
+    setEditEntryRecDay(parsed ? parsed.d : today.d);
   };
 
   const isEditValid =
@@ -698,6 +726,31 @@ export function EntryList(props: {
     e.preventDefault();
     if (!isEditValid) return;
     const val = parseFloat(editAmount);
+    const toBank = editKind === "transfer" ? editToBankId : null;
+    if (editAsTemplate) {
+      props.onAddTemplate(
+        editKind,
+        val,
+        editLabel,
+        editTagIds,
+        editBankId,
+        toBank,
+      );
+    }
+    const createdRule = editAsRecurring
+      ? props.onAddRecurring({
+          frequency: editEntryRecFreq,
+          month: editEntryRecMonth,
+          day: editEntryRecDay,
+          kind: editKind,
+          amount: val,
+          label: editLabel,
+          tagIds: editTagIds,
+          bankId: editBankId,
+          toBankId: toBank,
+          lastAppliedDate: editDate,
+        })
+      : null;
     props.onUpdateEntry(id, {
       kind: editKind,
       amount: val,
@@ -705,7 +758,8 @@ export function EntryList(props: {
       label: editLabel,
       tagIds: editTagIds,
       bankId: editBankId,
-      toBankId: editKind === "transfer" ? editToBankId : null,
+      toBankId: toBank,
+      ...(createdRule ? { recurringId: createdRule.id } : {}),
     });
     const parsed = parseDateKey(editDate);
     if (parsed && (parsed.y !== props.year || parsed.m !== props.month)) {
@@ -2106,6 +2160,34 @@ export function EntryList(props: {
                             />
                           )}
                           <button
+                            type="button"
+                            class={`xp-tpl-toggle${editAsTemplate ? " on" : ""}`}
+                            aria-pressed={editAsTemplate}
+                            onClick={() => setEditAsTemplate((v) => !v)}
+                            title="Save this entry as a quick-add template"
+                          >
+                            <span
+                              class={`dd-chk-box${editAsTemplate ? " on" : ""}`}
+                            >
+                              {editAsTemplate && "✓"}
+                            </span>
+                            <span>Template</span>
+                          </button>
+                          <button
+                            type="button"
+                            class={`xp-tpl-toggle${editAsRecurring ? " on" : ""}`}
+                            aria-pressed={editAsRecurring}
+                            onClick={() => setEditAsRecurring((v) => !v)}
+                            title="Repeat this entry on a monthly, quarterly, or yearly schedule"
+                          >
+                            <span
+                              class={`dd-chk-box${editAsRecurring ? " on" : ""}`}
+                            >
+                              {editAsRecurring && "✓"}
+                            </span>
+                            <span>Recurring</span>
+                          </button>
+                          <button
                             type="submit"
                             class="sh-btn-add xp-add-btn"
                             disabled={!isEditValid}
@@ -2120,6 +2202,17 @@ export function EntryList(props: {
                             Cancel
                           </button>
                         </div>
+                        {editAsRecurring && (
+                          <RecurringScheduleBar
+                            frequency={editEntryRecFreq}
+                            month={editEntryRecMonth}
+                            day={editEntryRecDay}
+                            monthsShort={monthsShort}
+                            onChangeFrequency={setEditEntryRecFreq}
+                            onChangeMonth={setEditEntryRecMonth}
+                            onChangeDay={setEditEntryRecDay}
+                          />
+                        )}
                       </form>
                     );
                   }
