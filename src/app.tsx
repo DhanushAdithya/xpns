@@ -29,6 +29,8 @@ export function App() {
   return (
     <>
       <Header
+        privacy={ui.settings.privacy}
+        onTogglePrivacy={() => ui.setSetting("privacy", !ui.settings.privacy)}
         onSearch={() => ui.setSheet(ui.sheet === "search" ? null : "search")}
         onBanks={() => ui.setSheet(ui.sheet === "banks" ? null : "banks")}
         onGear={() => ui.setSheet(ui.sheet === "settings" ? null : "settings")}
@@ -72,10 +74,14 @@ export function App() {
               type="button"
               class={`bank-total-btn${bankTotal < 0 ? " neg" : ""}`}
               onClick={() => ui.setSheet("banks")}
-              aria-label={`Total bank balance: ${formatMoney(bankTotal, ui.settings.currency)}`}
+              aria-label={`Total bank balance: ${formatMoney(bankTotal, ui.settings.currency, ui.settings.privacy)}`}
               title="Total balance across banks"
             >
-              {formatMoney(bankTotal, ui.settings.currency)}
+              {formatMoney(
+                bankTotal,
+                ui.settings.currency,
+                ui.settings.privacy,
+              )}
             </button>
             <button
               type="button"
@@ -128,6 +134,7 @@ export function App() {
           chartVariant={ui.settings.chartVariant}
           chartFrequency={ui.settings.chartFrequency}
           currency={ui.settings.currency}
+          privacy={ui.settings.privacy}
           onSelectMonth={ui.setMonth}
           onSelectYear={ui.setYear}
           onSelectTag={ui.selectLegendTag}
@@ -147,6 +154,7 @@ export function App() {
           filterMode={ui.filterMode}
           entries={ui.entries}
           currency={ui.settings.currency}
+          privacy={ui.settings.privacy}
           onPrevMonth={ui.prevMonth}
           onNextMonth={ui.nextMonth}
           onAddEntry={ui.addEntry}
@@ -200,6 +208,7 @@ export function App() {
         entries={ui.entries}
         defaultBankId={ui.settings.defaultBankId}
         currency={ui.settings.currency}
+        privacy={ui.settings.privacy}
         onClose={() => ui.setSheet(null)}
         onAdd={ui.addBank}
         onUpdate={ui.updateBank}
@@ -213,6 +222,7 @@ export function App() {
         tags={ui.tags}
         banks={ui.banks}
         currency={ui.settings.currency}
+        privacy={ui.settings.privacy}
         onClose={() => ui.setSheet(null)}
         onSelectYearMonth={(y, m) => {
           ui.setYear(y);

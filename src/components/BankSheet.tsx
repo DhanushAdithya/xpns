@@ -12,6 +12,7 @@ export function BankSheet(props: {
   entries: Entry[];
   defaultBankId: string | null;
   currency: string;
+  privacy: boolean;
   onClose: () => void;
   onAdd: (name: string, balance: number) => void;
   onUpdate: (
@@ -149,25 +150,34 @@ export function BankSheet(props: {
                       />
                       <div class="xp-amount-wrap sh-bank-bal-row">
                         <span class="xp-curr">{props.currency}</span>
-                        <input
-                          type="number"
-                          step="0.01"
-                          inputMode="decimal"
-                          class="sh-input xp-amount-input sh-bank-bal-input"
-                          aria-label={`Balance for ${b.name}`}
-                          value={current}
-                          onChange={(e) => {
-                            const v = parseFloat(
-                              (e.target as HTMLInputElement).value,
-                            );
-                            const nextVal = Number.isFinite(v)
-                              ? Math.round(v * 100) / 100
-                              : 0;
-                            if (nextVal !== current) {
-                              props.onUpdate(b.id, { balance: nextVal });
-                            }
-                          }}
-                        />
+                        {props.privacy ? (
+                          <div
+                            class="sh-input xp-amount-input sh-bank-bal-input xp-masked-val"
+                            aria-label={`Balance hidden for ${b.name}`}
+                          >
+                            {formatMoney(current, "", true)}
+                          </div>
+                        ) : (
+                          <input
+                            type="number"
+                            step="0.01"
+                            inputMode="decimal"
+                            class="sh-input xp-amount-input sh-bank-bal-input"
+                            aria-label={`Balance for ${b.name}`}
+                            value={current}
+                            onChange={(e) => {
+                              const v = parseFloat(
+                                (e.target as HTMLInputElement).value,
+                              );
+                              const nextVal = Number.isFinite(v)
+                                ? Math.round(v * 100) / 100
+                                : 0;
+                              if (nextVal !== current) {
+                                props.onUpdate(b.id, { balance: nextVal });
+                              }
+                            }}
+                          />
+                        )}
                       </div>
                       <button
                         type="button"
@@ -221,7 +231,12 @@ export function BankSheet(props: {
                       </label>
                       {hasDelta && (
                         <span class="sh-bank-cp">
-                          Checkpoint: {formatMoney(b.balance, props.currency)}
+                          Checkpoint:{" "}
+                          {formatMoney(
+                            b.balance,
+                            props.currency,
+                            props.privacy,
+                          )}
                         </span>
                       )}
                     </div>
@@ -234,7 +249,7 @@ export function BankSheet(props: {
           <div class="sh-row sh-last sh-bank-total-row">
             <span>Total</span>
             <b class="sh-bank-total-val">
-              {formatMoney(totalBalance, props.currency)}
+              {formatMoney(totalBalance, props.currency, props.privacy)}
             </b>
           </div>
         </div>

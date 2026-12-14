@@ -13,6 +13,7 @@ export function SearchSheet(props: {
   tags: Tag[];
   banks: BankAccount[];
   currency: string;
+  privacy: boolean;
   onClose: () => void;
   onSelectYearMonth: (y: number, m: number) => void;
   onDeleteEntry: (id: string) => void;
@@ -286,12 +287,18 @@ export function SearchSheet(props: {
                 <div class="xp-search-totals">
                   {totals.earned > 0 && (
                     <span style={{ color: EARNED_COLOR }}>
-                      +{formatMoney(totals.earned, props.currency)}
+                      +
+                      {formatMoney(
+                        totals.earned,
+                        props.currency,
+                        props.privacy,
+                      )}
                     </span>
                   )}
                   {totals.spent > 0 && (
                     <span style={{ color: SPENT_COLOR }}>
-                      -{formatMoney(totals.spent, props.currency)}
+                      -
+                      {formatMoney(totals.spent, props.currency, props.privacy)}
                     </span>
                   )}
                 </div>
@@ -349,7 +356,11 @@ export function SearchSheet(props: {
                         class={`xp-row-amt ${isTransfer ? "xfer" : item.kind === "income" ? "pos" : "neg"}`}
                       >
                         {isTransfer ? "⇄ " : item.kind === "income" ? "+" : "-"}
-                        {formatMoney(item.amount, props.currency)}
+                        {formatMoney(
+                          item.amount,
+                          props.currency,
+                          props.privacy,
+                        )}
                       </span>
                     </div>
                     <div class="notes-item-head">

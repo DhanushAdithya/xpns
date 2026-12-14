@@ -32,6 +32,7 @@ export function MidChart(props: {
   chartVariant: ChartVariant;
   chartFrequency: ChartFrequency;
   currency: string;
+  privacy: boolean;
   onSelectMonth: (m: number) => void;
   onSelectYear: (y: number) => void;
   onSelectTag: (id: number) => void;
@@ -292,7 +293,7 @@ export function MidChart(props: {
                   class={`chart-legend-val${stats.totalNet >= 0 ? " pos" : " neg"}`}
                 >
                   {stats.totalNet >= 0 ? "+" : ""}
-                  {formatMoney(stats.totalNet, props.currency)}
+                  {formatMoney(stats.totalNet, props.currency, props.privacy)}
                 </b>
               </span>
             ) : (
@@ -301,14 +302,22 @@ export function MidChart(props: {
                   <span class="dot" style={{ background: EARNED_COLOR }} />
                   <span class="chart-legend-label">Earned</span>
                   <b class="chart-legend-val">
-                    {formatMoney(stats.totalEarned, props.currency)}
+                    {formatMoney(
+                      stats.totalEarned,
+                      props.currency,
+                      props.privacy,
+                    )}
                   </b>
                 </span>
                 <span class="chart-legend-item">
                   <span class="dot" style={{ background: SPENT_COLOR }} />
                   <span class="chart-legend-label">Spent</span>
                   <b class="chart-legend-val">
-                    {formatMoney(stats.totalSpent, props.currency)}
+                    {formatMoney(
+                      stats.totalSpent,
+                      props.currency,
+                      props.privacy,
+                    )}
                   </b>
                 </span>
                 <span class="chart-legend-item chart-net">
@@ -317,7 +326,7 @@ export function MidChart(props: {
                     class={`chart-legend-val${stats.totalNet >= 0 ? " pos" : " neg"}`}
                   >
                     {stats.totalNet >= 0 ? "+" : ""}
-                    {formatMoney(stats.totalNet, props.currency)}
+                    {formatMoney(stats.totalNet, props.currency, props.privacy)}
                   </b>
                 </span>
               </>
@@ -337,7 +346,7 @@ export function MidChart(props: {
                   <span class="dot" style={{ background: s.color }} />
                   <span class="chart-legend-label">{s.name}</span>
                   <b class="chart-legend-val">
-                    {formatMoney(s.total, props.currency)}
+                    {formatMoney(s.total, props.currency, props.privacy)}
                   </b>
                 </button>
               ) : (
@@ -345,7 +354,7 @@ export function MidChart(props: {
                   <span class="dot" style={{ background: s.color }} />
                   <span class="chart-legend-label">{s.name}</span>
                   <b class="chart-legend-val">
-                    {formatMoney(s.total, props.currency)}
+                    {formatMoney(s.total, props.currency, props.privacy)}
                   </b>
                 </span>
               ),
@@ -528,7 +537,7 @@ export function MidChart(props: {
                     .map((s) => {
                       const amt = b.byTag.get(s.id) ?? 0;
                       return amt > 0
-                        ? `${s.name}: ${formatMoney(amt, props.currency)}`
+                        ? `${s.name}: ${formatMoney(amt, props.currency, props.privacy)}`
                         : null;
                     })
                     .filter(Boolean)
@@ -543,7 +552,7 @@ export function MidChart(props: {
                 >
                   <title>
                     {isAll
-                      ? `${b.fullLabel} — Saved: ${val >= 0 ? "+" : ""}${formatMoney(val, props.currency)} (Earned ${formatMoney(b.earned, props.currency)}, Spent ${formatMoney(b.spent, props.currency)})`
+                      ? `${b.fullLabel} — Saved: ${val >= 0 ? "+" : ""}${formatMoney(val, props.currency, props.privacy)} (Earned ${formatMoney(b.earned, props.currency, props.privacy)}, Spent ${formatMoney(b.spent, props.currency, props.privacy)})`
                       : `${b.fullLabel} — ${tagTooltip || "No spend"}`}
                   </title>
                   <rect
@@ -612,7 +621,7 @@ export function MidChart(props: {
                   class={`chart-col${b.active ? " on" : ""}`}
                   onClick={b.onSelect}
                 >
-                  <title>{`${b.fullLabel} — Earned: ${formatMoney(b.earned, props.currency)}, Spent: ${formatMoney(b.spent, props.currency)}`}</title>
+                  <title>{`${b.fullLabel} — Earned: ${formatMoney(b.earned, props.currency, props.privacy)}, Spent: ${formatMoney(b.spent, props.currency, props.privacy)}`}</title>
                   <rect
                     x={i * colW + 1}
                     y={padTop}
@@ -711,7 +720,7 @@ export function MidChart(props: {
                 .map((s) => {
                   const amt = b.byTag.get(s.id) ?? 0;
                   return amt > 0
-                    ? `${s.name}: ${formatMoney(amt, props.currency)}`
+                    ? `${s.name}: ${formatMoney(amt, props.currency, props.privacy)}`
                     : null;
                 })
                 .filter(Boolean);

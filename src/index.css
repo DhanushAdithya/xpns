@@ -111,6 +111,17 @@ button:focus-visible,
 .icon-btn:hover {
   background: var(--hover);
 }
+.icon-btn.on {
+  background: var(--cell-dim);
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
+}
+.xp-masked-val {
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  user-select: none;
+}
 
 .row1 {
   display: flex;

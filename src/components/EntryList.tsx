@@ -228,6 +228,7 @@ export function EntryList(props: {
   filterMode: FilterMode;
   entries: Entry[];
   currency: string;
+  privacy: boolean;
   onPrevMonth: () => void;
   onNextMonth: () => void;
   onAddEntry: (
@@ -931,7 +932,7 @@ export function EntryList(props: {
                 <span class="dot" style={{ background: SPENT_COLOR }} />
                 <span class="chart-legend-label">Spent</span>
                 <b class="chart-legend-val">
-                  {formatMoney(totals.spent, props.currency)}
+                  {formatMoney(totals.spent, props.currency, props.privacy)}
                 </b>
               </span>
             ) : (
@@ -943,14 +944,22 @@ export function EntryList(props: {
                       <span class="dot" style={{ background: EARNED_COLOR }} />
                       <span class="chart-legend-label">Earned</span>
                       <b class="chart-legend-val">
-                        {formatMoney(totals.earned, props.currency)}
+                        {formatMoney(
+                          totals.earned,
+                          props.currency,
+                          props.privacy,
+                        )}
                       </b>
                     </span>
                     <span class="chart-legend-item">
                       <span class="dot" style={{ background: SPENT_COLOR }} />
                       <span class="chart-legend-label">Spent</span>
                       <b class="chart-legend-val">
-                        {formatMoney(totals.spent, props.currency)}
+                        {formatMoney(
+                          totals.spent,
+                          props.currency,
+                          props.privacy,
+                        )}
                       </b>
                     </span>
                     <span class="chart-legend-item chart-net">
@@ -959,7 +968,7 @@ export function EntryList(props: {
                         class={`chart-legend-val${net >= 0 ? " pos" : " neg"}`}
                       >
                         {net >= 0 ? "+" : ""}
-                        {formatMoney(net, props.currency)}
+                        {formatMoney(net, props.currency, props.privacy)}
                       </b>
                     </span>
                   </>
@@ -1337,7 +1346,7 @@ export function EntryList(props: {
                       <button
                         type="button"
                         class="xp-tpl-btn"
-                        title={`Quick add ${tplLabel} (${formatMoney(tpl.amount, props.currency)})`}
+                        title={`Quick add ${tplLabel} (${formatMoney(tpl.amount, props.currency, props.privacy)})`}
                         onClick={() => handleQuickAddTemplate(tpl)}
                       >
                         <span class="dot" style={{ background: tplDot }} />
@@ -1350,7 +1359,11 @@ export function EntryList(props: {
                             : tpl.kind === "income"
                               ? "+"
                               : "-"}
-                          {formatMoney(tpl.amount, props.currency)}
+                          {formatMoney(
+                            tpl.amount,
+                            props.currency,
+                            props.privacy,
+                          )}
                         </span>
                       </button>
                       <button
@@ -1586,7 +1599,11 @@ export function EntryList(props: {
                             : rule.kind === "income"
                               ? "+"
                               : "-"}
-                          {formatMoney(rule.amount, props.currency)}
+                          {formatMoney(
+                            rule.amount,
+                            props.currency,
+                            props.privacy,
+                          )}
                         </span>
                       </button>
                       <button
@@ -1948,13 +1965,13 @@ export function EntryList(props: {
                 <span class="xp-day-total">
                   {grp.earned > 0 && (
                     <span class="mg-sum-earned">
-                      +{formatMoney(grp.earned, props.currency)}
+                      +{formatMoney(grp.earned, props.currency, props.privacy)}
                     </span>
                   )}
                   {grp.earned > 0 && grp.spent > 0 && " · "}
                   {grp.spent > 0 && (
                     <span class="mg-sum-spent">
-                      -{formatMoney(grp.spent, props.currency)}
+                      -{formatMoney(grp.spent, props.currency, props.privacy)}
                     </span>
                   )}
                 </span>
@@ -2179,7 +2196,11 @@ export function EntryList(props: {
                         class={`xp-row-amt ${isTransfer ? "xfer" : item.kind === "income" ? "pos" : "neg"}`}
                       >
                         {isTransfer ? "⇄ " : item.kind === "income" ? "+" : "-"}
-                        {formatMoney(item.amount, props.currency)}
+                        {formatMoney(
+                          item.amount,
+                          props.currency,
+                          props.privacy,
+                        )}
                       </span>
                       <button
                         type="button"

@@ -20,7 +20,14 @@ export function monthTitle(y: number, m: number): string {
   }).format(new Date(y, m, 1));
 }
 
-export function formatMoney(amount: number, currency: string): string {
+export function formatMoney(
+  amount: number,
+  currency: string,
+  privacy = false,
+): string {
+  if (privacy) {
+    return amount < 0 ? `-${currency}***` : `${currency}***`;
+  }
   const abs = Math.abs(amount);
   const formatted = abs.toLocaleString(undefined, {
     minimumFractionDigits: abs % 1 === 0 ? 0 : 2,

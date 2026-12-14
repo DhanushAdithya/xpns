@@ -10,6 +10,7 @@ export interface Settings {
   chartVariant: ChartVariant;
   chartFrequency: ChartFrequency;
   defaultBankId: string | null;
+  privacy: boolean;
   sound: boolean;
   haptics: boolean;
 }
@@ -20,6 +21,7 @@ export const DEFAULT_SETTINGS: Settings = {
   chartVariant: "mid",
   chartFrequency: "month",
   defaultBankId: null,
+  privacy: false,
   sound: true,
   haptics: true,
 };
@@ -51,6 +53,8 @@ export function normalizeSettings(
       typeof raw.defaultBankId === "string" && raw.defaultBankId.length > 0
         ? raw.defaultBankId
         : null,
+    privacy:
+      typeof raw.privacy === "boolean" ? raw.privacy : DEFAULT_SETTINGS.privacy,
     sound: typeof raw.sound === "boolean" ? raw.sound : DEFAULT_SETTINGS.sound,
     haptics:
       typeof raw.haptics === "boolean" ? raw.haptics : DEFAULT_SETTINGS.haptics,
