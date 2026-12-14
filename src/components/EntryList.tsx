@@ -981,54 +981,38 @@ export function EntryList(props: {
 
         <div class="mg-summary">
           <div class="mg-summary-stats">
-            {props.filterMode === "tags" && props.selectedTagIds.length > 0 ? (
-              <span class="chart-legend-item">
-                <span class="dot" style={{ background: SPENT_COLOR }} />
-                <span class="chart-legend-label">Spent</span>
-                <b class="chart-legend-val">
-                  {formatMoney(totals.spent, props.currency, props.privacy)}
-                </b>
-              </span>
-            ) : (
-              (() => {
-                const net = totals.earned - totals.spent;
-                return (
-                  <>
-                    <span class="chart-legend-item">
-                      <span class="dot" style={{ background: EARNED_COLOR }} />
-                      <span class="chart-legend-label">Earned</span>
-                      <b class="chart-legend-val">
-                        {formatMoney(
-                          totals.earned,
-                          props.currency,
-                          props.privacy,
-                        )}
-                      </b>
-                    </span>
-                    <span class="chart-legend-item">
-                      <span class="dot" style={{ background: SPENT_COLOR }} />
-                      <span class="chart-legend-label">Spent</span>
-                      <b class="chart-legend-val">
-                        {formatMoney(
-                          totals.spent,
-                          props.currency,
-                          props.privacy,
-                        )}
-                      </b>
-                    </span>
-                    <span class="chart-legend-item chart-net">
-                      <span class="chart-legend-label">Net</span>
-                      <b
-                        class={`chart-legend-val${net >= 0 ? " pos" : " neg"}`}
-                      >
-                        {net >= 0 ? "+" : ""}
-                        {formatMoney(net, props.currency, props.privacy)}
-                      </b>
-                    </span>
-                  </>
-                );
-              })()
-            )}
+            {(() => {
+              const net = totals.earned - totals.spent;
+              return (
+                <>
+                  <span class="chart-legend-item">
+                    <span class="dot" style={{ background: EARNED_COLOR }} />
+                    <span class="chart-legend-label">Earned</span>
+                    <b class="chart-legend-val">
+                      {formatMoney(
+                        totals.earned,
+                        props.currency,
+                        props.privacy,
+                      )}
+                    </b>
+                  </span>
+                  <span class="chart-legend-item">
+                    <span class="dot" style={{ background: SPENT_COLOR }} />
+                    <span class="chart-legend-label">Spent</span>
+                    <b class="chart-legend-val">
+                      {formatMoney(totals.spent, props.currency, props.privacy)}
+                    </b>
+                  </span>
+                  <span class="chart-legend-item chart-net">
+                    <span class="chart-legend-label">Net</span>
+                    <b class={`chart-legend-val${net >= 0 ? " pos" : " neg"}`}>
+                      {net >= 0 ? "+" : ""}
+                      {formatMoney(net, props.currency, props.privacy)}
+                    </b>
+                  </span>
+                </>
+              );
+            })()}
           </div>
           {pendingRecurringCount > 0 && (
             <button

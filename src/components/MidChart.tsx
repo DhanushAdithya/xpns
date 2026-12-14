@@ -51,17 +51,18 @@ export function MidChart(props: {
 
     const addToBucket = (b: ChartBucket, e: Entry) => {
       if (e.kind === "transfer") return;
+      const signed = e.kind === "income" ? e.amount : -e.amount;
       if (e.kind === "income") {
         b.earned += e.amount;
       } else {
         b.spent += e.amount;
-        if (e.tagIds.length === 0) {
-          b.byTag.set(null, (b.byTag.get(null) ?? 0) + e.amount);
-        } else {
-          for (const tid of e.tagIds) {
-            if (allowed && !allowed.has(tid)) continue;
-            b.byTag.set(tid, (b.byTag.get(tid) ?? 0) + e.amount);
-          }
+      }
+      if (e.tagIds.length === 0) {
+        b.byTag.set(null, (b.byTag.get(null) ?? 0) + signed);
+      } else {
+        for (const tid of e.tagIds) {
+          if (allowed && !allowed.has(tid)) continue;
+          b.byTag.set(tid, (b.byTag.get(tid) ?? 0) + signed);
         }
       }
     };
@@ -233,21 +234,26 @@ export function MidChart(props: {
 
   const isSimple = props.chartVariant === "simple";
 
-  const maxTagSeriesVal = useMemo(() => {
-    if (isAll) return 1;
-    let m = 1;
+  const tagBounds = useMemo(() => {
+    if (isAll) return { min: 0, max: 1, maxAbs: 1 };
+    let min = 0;
+    let max = 0;
+    let maxAbs = 1;
     for (const b of stats.buckets) {
       for (const s of tagSeries) {
         const v = b.byTag.get(s.id) ?? 0;
-        if (v > m) m = v;
+        if (v < min) min = v;
+        if (v > max) max = v;
+        const abs = Math.abs(v);
+        if (abs > maxAbs) maxAbs = abs;
       }
     }
-    return m;
+    return { min, max, maxAbs };
   }, [isAll, stats.buckets, tagSeries]);
 
   const lineVals = isAll ? stats.net : stats.buckets.map((b) => b.spent);
-  const minLine = isAll ? Math.min(0, ...lineVals) : 0;
-  const maxLine = isAll ? Math.max(0, ...lineVals) : maxTagSeriesVal;
+  const minLine = isAll ? Math.min(0, ...lineVals) : tagBounds.min;
+  const maxLine = isAll ? Math.max(0, ...lineVals) : tagBounds.max;
   const lineSpan = maxLine - minLine || 1;
   const yOf = (val: number) =>
     padTop + 6 + ((maxLine - val) / lineSpan) * (plotH - 12);
@@ -346,6 +352,7 @@ export function MidChart(props: {
                   <span class="dot" style={{ background: s.color }} />
                   <span class="chart-legend-label">{s.name}</span>
                   <b class="chart-legend-val">
+                    {s.total > 0 ? "+" : ""}
                     {formatMoney(s.total, props.currency, props.privacy)}
                   </b>
                 </button>
@@ -354,6 +361,7 @@ export function MidChart(props: {
                   <span class="dot" style={{ background: s.color }} />
                   <span class="chart-legend-label">{s.name}</span>
                   <b class="chart-legend-val">
+                    {s.total > 0 ? "+" : ""}
                     {formatMoney(s.total, props.currency, props.privacy)}
                   </b>
                 </span>
@@ -536,8 +544,8 @@ export function MidChart(props: {
                 ? tagSeries
                     .map((s) => {
                       const amt = b.byTag.get(s.id) ?? 0;
-                      return amt > 0
-                        ? `${s.name}: ${formatMoney(amt, props.currency, props.privacy)}`
+                      return amt !== 0
+                        ? `${s.name}: ${amt > 0 ? "+" : ""}${formatMoney(amt, props.currency, props.privacy)}`
                         : null;
                     })
                     .filter(Boolean)
@@ -553,7 +561,7 @@ export function MidChart(props: {
                   <title>
                     {isAll
                       ? `${b.fullLabel} — Saved: ${val >= 0 ? "+" : ""}${formatMoney(val, props.currency, props.privacy)} (Earned ${formatMoney(b.earned, props.currency, props.privacy)}, Spent ${formatMoney(b.spent, props.currency, props.privacy)})`
-                      : `${b.fullLabel} — ${tagTooltip || "No spend"}`}
+                      : `${b.fullLabel} — ${tagTooltip || "No activity"}`}
                   </title>
                   <rect
                     x={i * colW + 1}
@@ -567,7 +575,7 @@ export function MidChart(props: {
                   ) : (
                     tagSeries.map((s) => {
                       const tv = b.byTag.get(s.id) ?? 0;
-                      if (tv <= 0) return null;
+                      if (tv === 0) return null;
                       return (
                         <circle
                           key={String(s.id)}
@@ -698,8 +706,8 @@ export function MidChart(props: {
                   amt: b.byTag.get(s.id) ?? 0,
                   color: s.color,
                 }))
-                .filter((s) => s.amt > 0)
-                .sort((a, c) => c.amt - a.amt);
+                .filter((s) => s.amt !== 0)
+                .sort((a, c) => Math.abs(c.amt) - Math.abs(a.amt));
 
               const n = activeTags.length;
               const segW =
@@ -719,8 +727,8 @@ export function MidChart(props: {
               const tipParts = tagSeries
                 .map((s) => {
                   const amt = b.byTag.get(s.id) ?? 0;
-                  return amt > 0
-                    ? `${s.name}: ${formatMoney(amt, props.currency, props.privacy)}`
+                  return amt !== 0
+                    ? `${s.name}: ${amt > 0 ? "+" : ""}${formatMoney(amt, props.currency, props.privacy)}`
                     : null;
                 })
                 .filter(Boolean);
@@ -732,7 +740,7 @@ export function MidChart(props: {
                   onClick={b.onSelect}
                 >
                   <title>
-                    {`${b.fullLabel} — ${tipParts.length ? tipParts.join(", ") : "No spend"}`}
+                    {`${b.fullLabel} — ${tipParts.length ? tipParts.join(", ") : "No activity"}`}
                   </title>
                   <rect
                     x={i * colW + 1}
@@ -745,7 +753,7 @@ export function MidChart(props: {
                     activeTags.map((seg, k) => {
                       const h = Math.max(
                         3,
-                        (seg.amt / maxTagSeriesVal) * fullH,
+                        (Math.abs(seg.amt) / tagBounds.maxAbs) * fullH,
                       );
                       return (
                         <rect
