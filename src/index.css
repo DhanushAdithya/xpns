@@ -1178,11 +1178,24 @@ button:focus-visible,
   display: flex;
   align-items: center;
   gap: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+.sh-storage-item:hover {
+  opacity: 0.8;
 }
 .sh-storage-dot {
   width: 8px;
   height: 8px;
   flex: none;
+  box-sizing: border-box;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+.sh-dot-off {
+  background: transparent !important;
+  border: 1px solid var(--line);
 }
 .sh-dot-app {
   background: #8b5cf6;
