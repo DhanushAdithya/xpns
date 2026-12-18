@@ -34,6 +34,7 @@ export function App() {
   return (
     <>
       <Header
+        showAppSwitcher={ui.settings.showAppSwitcher}
         onSearch={() => ui.setSheet(ui.sheet === "search" ? null : "search")}
         onBanks={() => ui.setSheet(ui.sheet === "banks" ? null : "banks")}
         onGear={() => ui.setSheet(ui.sheet === "settings" ? null : "settings")}

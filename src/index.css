@@ -97,6 +97,96 @@ button:focus-visible,
   color: inherit;
   text-decoration: none;
 }
+.logo-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.logo-dd-btn {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  transition:
+    background 0.1s,
+    color 0.1s;
+}
+.logo-dd-btn:hover,
+.logo-dd-btn.on {
+  background: var(--hover);
+  color: var(--text);
+}
+.logo-dd-btn svg {
+  transition: transform 0.14s ease;
+}
+.logo-dd-btn.on svg {
+  transform: rotate(180deg);
+}
+.hdr-apps {
+  display: grid;
+  grid-template-rows: 0fr;
+  border-top: 1px solid transparent;
+  transition:
+    grid-template-rows 0.18s ease,
+    border-color 0.18s ease;
+}
+.hdr-apps.open {
+  grid-template-rows: 1fr;
+  border-top-color: var(--line);
+}
+.hdr-apps-wrap {
+  overflow: hidden;
+  min-height: 0;
+}
+.hdr-apps-in {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease;
+}
+.hdr-apps.open .hdr-apps-in {
+  opacity: 1;
+  transform: translateY(0);
+}
+.hdr-app-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 13px;
+  transition:
+    background 0.1s,
+    border-color 0.1s;
+}
+.hdr-app-link:hover {
+  background: var(--hover);
+  border-color: var(--text);
+}
+.hdr-app-name {
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+.hdr-app-desc {
+  font-size: 12px;
+  color: var(--muted);
+}
+.hdr-app-ext {
+  font-size: 11px;
+  color: var(--muted);
+}
 .hdr-actions {
   display: flex;
   align-items: center;

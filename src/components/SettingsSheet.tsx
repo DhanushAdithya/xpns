@@ -317,6 +317,17 @@ export function SettingsSheet(props: {
           </div>
 
           <div class="sh-row">
+            <span>Show app switcher</span>
+            <Switch
+              label="Show app switcher"
+              checked={s.showAppSwitcher}
+              onToggle={() =>
+                props.onSet("showAppSwitcher", !s.showAppSwitcher)
+              }
+            />
+          </div>
+
+          <div class="sh-row">
             <span>Sound</span>
             <Switch
               label="Sound"
