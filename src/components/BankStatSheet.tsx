@@ -1,11 +1,44 @@
-import { useEffect, useMemo } from "preact/hooks";
-import { EARNED_COLOR, SPENT_COLOR } from "../state/palette";
+import { useEffect, useMemo, useState } from "preact/hooks";
+import { PALETTE } from "../state/palette";
 import {
   getBankCurrentBalance,
   type BankAccount,
   type Entry,
 } from "../state/store";
 import { formatCompactMoney, formatMoney } from "../ui/i18n";
+
+type BankChartMode = "pie" | "bar";
+
+const PIE_SIZE = 180;
+const PIE_CX = PIE_SIZE / 2;
+const PIE_CY = PIE_SIZE / 2;
+const PIE_R = 82;
+
+function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
+  const rad = ((angleDeg - 90) * Math.PI) / 180;
+  return {
+    x: cx + r * Math.cos(rad),
+    y: cy + r * Math.sin(rad),
+  };
+}
+
+function pieSlicePath(
+  cx: number,
+  cy: number,
+  r: number,
+  startAngle: number,
+  endAngle: number,
+): string {
+  const start = polarToCartesian(cx, cy, r, endAngle);
+  const end = polarToCartesian(cx, cy, r, startAngle);
+  const largeArc = endAngle - startAngle > 180 ? 1 : 0;
+  return [
+    `M ${cx} ${cy}`,
+    `L ${start.x.toFixed(3)} ${start.y.toFixed(3)}`,
+    `A ${r} ${r} 0 ${largeArc} 0 ${end.x.toFixed(3)} ${end.y.toFixed(3)}`,
+    "Z",
+  ].join(" ");
+}
 
 function BankStatSheetBody(props: {
   banks: BankAccount[];
@@ -15,6 +48,9 @@ function BankStatSheetBody(props: {
   onClose: () => void;
   onManageBanks: () => void;
 }) {
+  const [chartMode, setChartMode] = useState<BankChartMode>("pie");
+  const [activeId, setActiveId] = useState<string | null>(null);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") props.onClose();
@@ -29,23 +65,44 @@ function BankStatSheetBody(props: {
         bank,
         current: getBankCurrentBalance(bank, props.entries),
       }))
-      .sort((a, b) => b.current - a.current);
+      .sort((a, b) => b.current - a.current)
+      .map((row, idx) => ({
+        ...row,
+        color: PALETTE[idx % PALETTE.length],
+      }));
 
     const total = rows.reduce((sum, r) => sum + r.current, 0);
+    const posRows = rows.filter((r) => r.current > 0);
+    const posTotal = posRows.reduce((sum, r) => sum + r.current, 0);
     const maxPos = Math.max(0, ...rows.map((r) => r.current));
     const maxNeg = Math.max(
       0,
       ...rows.map((r) => (r.current < 0 ? -r.current : 0)),
     );
     const hasNeg = maxNeg > 0;
-    const scaleMax = Math.max(maxPos, maxNeg, 1);
-    const posTotal = rows.reduce(
-      (sum, r) => (r.current > 0 ? sum + r.current : sum),
-      0,
-    );
 
-    return { rows, total, maxPos, maxNeg, hasNeg, scaleMax, posTotal };
+    let angle = 0;
+    const slices = posRows.map((r) => {
+      const share = posTotal > 0 ? r.current / posTotal : 0;
+      const sweep = share * 360;
+      const startAngle = angle;
+      const endAngle = angle + sweep;
+      angle = endAngle;
+      return {
+        ...r,
+        share,
+        startAngle,
+        endAngle,
+      };
+    });
+
+    return { rows, total, posTotal, maxPos, maxNeg, hasNeg, slices };
   }, [props.banks, props.entries]);
+
+  const activeRow =
+    activeId !== null
+      ? (stats.rows.find((r) => r.bank.id === activeId) ?? null)
+      : null;
 
   const posAreaPct = stats.hasNeg
     ? Math.max(
@@ -67,6 +124,57 @@ function BankStatSheetBody(props: {
         <div class="sh-head">
           <b>Stats</b>
           <div class="stat-head-actions">
+            <button
+              type="button"
+              class="icon-btn stat-toggle-btn"
+              aria-label={
+                chartMode === "pie"
+                  ? "Switch to bar chart"
+                  : "Switch to pie chart"
+              }
+              title={
+                chartMode === "pie"
+                  ? "Switch to bar chart"
+                  : "Switch to pie chart"
+              }
+              onClick={() => {
+                setActiveId(null);
+                setChartMode((m) => (m === "pie" ? "bar" : "pie"));
+              }}
+            >
+              {chartMode === "pie" ? (
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <line x1="18" y1="20" x2="18" y2="10" />
+                  <line x1="12" y1="20" x2="12" y2="4" />
+                  <line x1="6" y1="20" x2="6" y2="14" />
+                </svg>
+              ) : (
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
+                  <path d="M22 12A10 10 0 0 0 12 2v10z" />
+                </svg>
+              )}
+            </button>
             <button
               type="button"
               class="sh-install-btn sh-btn-secondary stat-manage-btn"
@@ -110,82 +218,189 @@ function BankStatSheetBody(props: {
             <div class="sh-empty">No banks added yet.</div>
           ) : (
             <>
-              <div
-                class="stat-bar-chart"
-                role="img"
-                aria-label="Bank balance bar chart"
-              >
-                <div class="stat-bars-row">
-                  {stats.rows.map(({ bank, current }) => {
-                    const isNeg = current < 0;
-                    const posHeight =
-                      !isNeg && stats.maxPos > 0
-                        ? (current / stats.maxPos) * 100
-                        : 0;
-                    const negHeight =
-                      isNeg && stats.maxNeg > 0
-                        ? (-current / stats.maxNeg) * 100
-                        : 0;
-                    const valLabel = props.privacy
-                      ? "***"
-                      : formatCompactMoney(current, props.currency);
-
-                    return (
-                      <div
-                        key={bank.id}
-                        class="stat-bar-col"
-                        title={`${bank.name}: ${formatMoney(current, props.currency, props.privacy)}`}
+              {chartMode === "pie" ? (
+                <div class="stat-pie-wrap">
+                  <svg
+                    class="stat-pie-svg"
+                    width={PIE_SIZE}
+                    height={PIE_SIZE}
+                    viewBox={`0 0 ${PIE_SIZE} ${PIE_SIZE}`}
+                    role="img"
+                    aria-label="Bank balance pie chart"
+                    onMouseLeave={() => setActiveId(null)}
+                  >
+                    {stats.slices.length === 0 ? (
+                      <circle
+                        cx={PIE_CX}
+                        cy={PIE_CY}
+                        r={PIE_R}
+                        fill="var(--cell)"
+                      />
+                    ) : stats.slices.length === 1 ? (
+                      <circle
+                        cx={PIE_CX}
+                        cy={PIE_CY}
+                        r={PIE_R}
+                        fill={stats.slices[0].color}
+                        onMouseEnter={() =>
+                          setActiveId(stats.slices[0].bank.id)
+                        }
                       >
-                        <div class="stat-bar-track">
-                          <div
-                            class="stat-bar-pos-zone"
-                            style={{ height: `${posAreaPct}%` }}
-                          >
-                            {!isNeg && (
-                              <>
-                                <span class="stat-bar-val">{valLabel}</span>
-                                <div
-                                  class="stat-bar-fill"
-                                  style={{
-                                    height: `${Math.max(current > 0 ? 3 : 0, posHeight * 0.82)}%`,
-                                    background: EARNED_COLOR,
-                                  }}
-                                />
-                              </>
+                        <title>
+                          {`${stats.slices[0].bank.name}: ${formatMoney(stats.slices[0].current, props.currency, props.privacy)} (100%)`}
+                        </title>
+                      </circle>
+                    ) : (
+                      stats.slices.map((slice) => {
+                        const isActive =
+                          activeId === null || activeId === slice.bank.id;
+                        return (
+                          <path
+                            key={slice.bank.id}
+                            class="stat-pie-slice"
+                            d={pieSlicePath(
+                              PIE_CX,
+                              PIE_CY,
+                              PIE_R,
+                              slice.startAngle,
+                              slice.endAngle,
                             )}
-                          </div>
-                          <div class="stat-bar-baseline" />
-                          {stats.hasNeg && (
+                            fill={slice.color}
+                            stroke="var(--surface)"
+                            stroke-width="1.5"
+                            opacity={isActive ? 1 : 0.35}
+                            onMouseEnter={() => setActiveId(slice.bank.id)}
+                          >
+                            <title>
+                              {`${slice.bank.name}: ${formatMoney(slice.current, props.currency, props.privacy)} (${Math.round(slice.share * 100)}%)`}
+                            </title>
+                          </path>
+                        );
+                      })
+                    )}
+                  </svg>
+
+                  <div class="stat-pie-note">
+                    {stats.slices.length === 0 ? (
+                      "No positive balance to chart."
+                    ) : activeRow ? (
+                      <>
+                        <b>{activeRow.bank.name}</b>{" "}
+                        <span>
+                          {formatMoney(
+                            activeRow.current,
+                            props.currency,
+                            props.privacy,
+                          )}
+                        </span>
+                        {!props.privacy &&
+                          activeRow.current > 0 &&
+                          stats.posTotal > 0 && (
+                            <span class="stat-legend-share">
+                              {" "}
+                              (
+                              {Math.round(
+                                (activeRow.current / stats.posTotal) * 100,
+                              )}
+                              %)
+                            </span>
+                          )}
+                      </>
+                    ) : stats.hasNeg ? (
+                      "Negative balances excluded from pie chart."
+                    ) : (
+                      "\u00A0"
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div
+                  class="stat-bar-chart"
+                  role="img"
+                  aria-label="Bank balance bar chart"
+                  onMouseLeave={() => setActiveId(null)}
+                >
+                  <div class="stat-bars-row">
+                    {stats.rows.map(({ bank, current, color }) => {
+                      const isNeg = current < 0;
+                      const posHeight =
+                        !isNeg && stats.maxPos > 0
+                          ? (current / stats.maxPos) * 100
+                          : 0;
+                      const negHeight =
+                        isNeg && stats.maxNeg > 0
+                          ? (-current / stats.maxNeg) * 100
+                          : 0;
+                      const valLabel = props.privacy
+                        ? "***"
+                        : formatCompactMoney(current, props.currency);
+                      const isDimmed =
+                        activeId !== null && activeId !== bank.id;
+
+                      return (
+                        <div
+                          key={bank.id}
+                          class="stat-bar-col"
+                          style={{ opacity: isDimmed ? 0.35 : 1 }}
+                          title={`${bank.name}: ${formatMoney(current, props.currency, props.privacy)}`}
+                          onMouseEnter={() => setActiveId(bank.id)}
+                        >
+                          <div class="stat-bar-track">
                             <div
-                              class="stat-bar-neg-zone"
-                              style={{ height: `${negAreaPct}%` }}
+                              class="stat-bar-pos-zone"
+                              style={{ height: `${posAreaPct}%` }}
                             >
-                              {isNeg && (
+                              {!isNeg && (
                                 <>
+                                  <span
+                                    class="stat-bar-val"
+                                    style={{ color: "var(--text)" }}
+                                  >
+                                    {valLabel}
+                                  </span>
                                   <div
                                     class="stat-bar-fill"
                                     style={{
-                                      height: `${Math.max(3, negHeight * 0.82)}%`,
-                                      background: SPENT_COLOR,
+                                      height: `${Math.max(current > 0 ? 3 : 0, posHeight * 0.82)}%`,
+                                      background: color,
                                     }}
                                   />
-                                  <span class="stat-bar-val neg">
-                                    {valLabel}
-                                  </span>
                                 </>
                               )}
                             </div>
-                          )}
+                            <div class="stat-bar-baseline" />
+                            {stats.hasNeg && (
+                              <div
+                                class="stat-bar-neg-zone"
+                                style={{ height: `${negAreaPct}%` }}
+                              >
+                                {isNeg && (
+                                  <>
+                                    <div
+                                      class="stat-bar-fill"
+                                      style={{
+                                        height: `${Math.max(3, negHeight * 0.82)}%`,
+                                        background: color,
+                                      }}
+                                    />
+                                    <span class="stat-bar-val neg">
+                                      {valLabel}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                          <span class="stat-bar-label">{bank.name}</span>
                         </div>
-                        <span class="stat-bar-label">{bank.name}</span>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              )}
 
-              <div class="stat-legend">
-                {stats.rows.map(({ bank, current }) => {
+              <div class="stat-legend" onMouseLeave={() => setActiveId(null)}>
+                {stats.rows.map(({ bank, current, color }) => {
                   const isNeg = current < 0;
                   const share =
                     !isNeg && stats.posTotal > 0
@@ -193,20 +408,22 @@ function BankStatSheetBody(props: {
                       : null;
 
                   return (
-                    <div key={bank.id} class="stat-legend-row">
+                    <div
+                      key={bank.id}
+                      class={`stat-legend-row${activeId === bank.id ? " on" : ""}`}
+                      onMouseEnter={() => setActiveId(bank.id)}
+                    >
                       <div class="stat-legend-left">
                         <span
                           class="stat-legend-dot"
-                          style={{
-                            background: isNeg ? SPENT_COLOR : EARNED_COLOR,
-                          }}
+                          style={{ background: color }}
                         />
                         <span class="stat-legend-name">{bank.name}</span>
                         {!props.privacy && share && (
                           <span class="stat-legend-share">{share}</span>
                         )}
                       </div>
-                      <span class={`stat-legend-amt${isNeg ? " neg" : " pos"}`}>
+                      <span class={`stat-legend-amt${isNeg ? " neg" : ""}`}>
                         {formatMoney(current, props.currency, props.privacy)}
                       </span>
                     </div>
