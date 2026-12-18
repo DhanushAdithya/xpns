@@ -29,8 +29,6 @@ export function App() {
   return (
     <>
       <Header
-        privacy={ui.settings.privacy}
-        onTogglePrivacy={() => ui.setSetting("privacy", !ui.settings.privacy)}
         onSearch={() => ui.setSheet(ui.sheet === "search" ? null : "search")}
         onBanks={() => ui.setSheet(ui.sheet === "banks" ? null : "banks")}
         onGear={() => ui.setSheet(ui.sheet === "settings" ? null : "settings")}

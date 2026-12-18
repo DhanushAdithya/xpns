@@ -308,6 +308,15 @@ export function SettingsSheet(props: {
           </div>
 
           <div class="sh-row">
+            <span>Privacy mode</span>
+            <Switch
+              label="Privacy mode"
+              checked={s.privacy}
+              onToggle={() => props.onSet("privacy", !s.privacy)}
+            />
+          </div>
+
+          <div class="sh-row">
             <span>Sound</span>
             <Switch
               label="Sound"
