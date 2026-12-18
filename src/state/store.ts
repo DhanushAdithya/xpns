@@ -98,7 +98,13 @@ export interface BulkEntryPatch {
   bankId?: string | null;
 }
 
-export type SheetKind = "settings" | "tags" | "banks" | "search" | null;
+export type SheetKind =
+  | "settings"
+  | "tags"
+  | "banks"
+  | "stats"
+  | "search"
+  | null;
 export type FilterMode = "all" | "tags";
 
 export interface ToastAction {

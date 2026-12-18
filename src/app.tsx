@@ -9,6 +9,7 @@ import { EntryList } from "./components/EntryList";
 import { SettingsSheet } from "./components/SettingsSheet";
 import { TagSheet } from "./components/TagSheet";
 import { BankSheet } from "./components/BankSheet";
+import { BankStatSheet } from "./components/BankStatSheet";
 import { SearchSheet } from "./components/SearchSheet";
 import { Toast } from "./components/Toast";
 import { getBankCurrentBalance, useStore } from "./state/store";
@@ -17,14 +18,18 @@ import { formatMoney } from "./ui/i18n";
 export function App() {
   const ui = useStore();
   const today = todayRef();
-  const bankTotal = useMemo(
-    () =>
-      ui.banks.reduce(
-        (sum, b) => sum + getBankCurrentBalance(b, ui.entries),
-        0,
-      ),
-    [ui.banks, ui.entries],
-  );
+  const { bankTotal, hasBankAmount } = useMemo(() => {
+    let total = 0;
+    let hasAny = false;
+    for (const b of ui.banks) {
+      const current = getBankCurrentBalance(b, ui.entries);
+      total += current;
+      if (current !== 0 || b.balance !== 0) {
+        hasAny = true;
+      }
+    }
+    return { bankTotal: total, hasBankAmount: hasAny };
+  }, [ui.banks, ui.entries]);
 
   return (
     <>
@@ -68,19 +73,24 @@ export function App() {
           </div>
 
           <div class="row1-right">
-            <button
-              type="button"
-              class={`bank-total-btn${bankTotal < 0 ? " neg" : ""}`}
-              onClick={() => ui.setSheet("banks")}
-              aria-label={`Total bank balance: ${formatMoney(bankTotal, ui.settings.currency, ui.settings.privacy)}`}
-              title="Total balance across banks"
-            >
-              {formatMoney(
-                bankTotal,
-                ui.settings.currency,
-                ui.settings.privacy,
-              )}
-            </button>
+            {hasBankAmount && (
+              <button
+                type="button"
+                class={`bank-total-btn${bankTotal < 0 ? " neg" : ""}${ui.sheet === "stats" ? " on" : ""}`}
+                onClick={() =>
+                  ui.setSheet(ui.sheet === "stats" ? null : "stats")
+                }
+                aria-expanded={ui.sheet === "stats"}
+                aria-label={`Total bank balance: ${formatMoney(bankTotal, ui.settings.currency, ui.settings.privacy)}`}
+                title="View bank balance stats"
+              >
+                {formatMoney(
+                  bankTotal,
+                  ui.settings.currency,
+                  ui.settings.privacy,
+                )}
+              </button>
+            )}
             <button
               type="button"
               class="today-btn"
@@ -212,6 +222,16 @@ export function App() {
         onUpdate={ui.updateBank}
         onSetDefault={ui.setDefaultBank}
         onDelete={ui.deleteBank}
+      />
+
+      <BankStatSheet
+        open={ui.sheet === "stats"}
+        banks={ui.banks}
+        entries={ui.entries}
+        currency={ui.settings.currency}
+        privacy={ui.settings.privacy}
+        onClose={() => ui.setSheet(null)}
+        onManageBanks={() => ui.setSheet("banks")}
       />
 
       <SearchSheet

@@ -204,6 +204,10 @@ button:focus-visible,
 .bank-total-btn.neg {
   color: var(--spent);
 }
+.bank-total-btn.on {
+  background: var(--cell-dim);
+  border-color: var(--text);
+}
 
 .dd {
   position: relative;
@@ -1574,4 +1578,161 @@ button:focus-visible,
   font-weight: 700;
   color: var(--text);
   overflow-wrap: anywhere;
+}
+
+.stat-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.stat-manage-btn {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+.stat-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.stat-title {
+  font-weight: 600;
+  color: var(--text);
+}
+.stat-total {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.stat-total.pos {
+  color: var(--earned);
+}
+.stat-total.neg {
+  color: var(--spent);
+}
+.stat-bar-chart {
+  margin-top: 14px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.stat-bars-row {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  min-width: 100%;
+  justify-content: center;
+}
+.stat-bar-col {
+  flex: 1 1 64px;
+  min-width: 56px;
+  max-width: 110px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.stat-bar-track {
+  width: 100%;
+  height: 170px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.stat-bar-pos-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-height: 0;
+}
+.stat-bar-neg-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  min-height: 0;
+}
+.stat-bar-baseline {
+  height: 1px;
+  width: 100%;
+  background: var(--line);
+  flex: none;
+}
+.stat-bar-fill {
+  width: min(100%, 42px);
+  min-height: 0;
+  transition: height 0.2s ease;
+}
+.stat-bar-val {
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--earned);
+  white-space: nowrap;
+}
+.stat-bar-val.neg {
+  color: var(--spent);
+}
+.stat-bar-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.stat-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+.stat-legend-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13.5px;
+}
+.stat-legend-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.stat-legend-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+}
+.stat-legend-name {
+  color: var(--text);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stat-legend-share {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.stat-legend-amt {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.stat-legend-amt.pos {
+  color: var(--earned);
+}
+.stat-legend-amt.neg {
+  color: var(--spent);
 }
