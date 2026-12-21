@@ -631,6 +631,135 @@ button:focus-visible,
   font-weight: 700;
   line-height: 1;
 }
+.xp-sync-wrap {
+  position: relative;
+}
+.xp-sync-btn.on {
+  border-color: var(--text);
+  color: var(--text);
+  background: var(--hover);
+}
+.xp-sync-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 280px;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.xp-sync-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.xp-sync-item-wrap {
+  display: flex;
+  flex-direction: column;
+}
+.xp-sync-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--cell-dim);
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+}
+.xp-sync-match-btn {
+  flex: none;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+.xp-sync-match-btn:hover,
+.xp-sync-match-btn.on {
+  border-color: var(--text);
+  color: var(--text);
+  background: var(--hover);
+}
+.xp-sync-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 160px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-top: 0;
+  background: var(--bg);
+}
+.xp-sync-cand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 7px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  text-align: left;
+  font-size: 12px;
+}
+.xp-sync-cand:hover {
+  background: var(--hover);
+  border-color: var(--text);
+}
+.xp-sync-cand-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.xp-sync-cand-name {
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xp-sync-empty {
+  padding: 6px 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+  text-align: center;
+}
+.xp-sync-item-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.xp-sync-item-name {
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xp-sync-item-date {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.xp-sync-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
 .mg-sum-earned {
   color: var(--earned);
 }

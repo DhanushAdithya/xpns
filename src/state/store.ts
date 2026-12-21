@@ -504,15 +504,19 @@ function hasEntryForRecurringPeriod(
 ): boolean {
   const targetPeriod = recurringPeriodKey(rule, year, month);
   const toBank = rule.kind === "transfer" ? rule.toBankId : null;
+  const ruleLabel = rule.label.trim().toLowerCase();
   for (const e of entries) {
     const parsed = parseDateKey(e.date);
     if (!parsed) continue;
     if (recurringPeriodKey(rule, parsed.y, parsed.m) !== targetPeriod) continue;
     if (e.recurringId === rule.id) return true;
-    if (
-      e.kind === rule.kind &&
+    if (e.kind !== rule.kind) continue;
+    if (ruleLabel.length > 0) {
+      if (e.label.trim().toLowerCase() === ruleLabel) {
+        return true;
+      }
+    } else if (
       e.amount === rule.amount &&
-      e.label === rule.label &&
       e.bankId === rule.bankId &&
       e.toBankId === toBank
     ) {

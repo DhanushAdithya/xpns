@@ -481,16 +481,27 @@ export function EntryList(props: {
   );
   const monthsShort = useMemo(() => monthNames(), []);
   const todayKey = toDateKey(today.y, today.m, today.d);
-  const pendingRecurringCount = useMemo(
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [matchingRuleId, setMatchingRuleId] = useState<string | null>(null);
+
+  const pendingRecurring = useMemo(
     () =>
       getPendingRecurringForMonth(
         props.recurring,
         props.entries,
         props.year,
         props.month,
-      ).length,
+      ),
     [props.recurring, props.entries, props.year, props.month],
   );
+  const pendingRecurringCount = pendingRecurring.length;
+
+  useEffect(() => {
+    if (pendingRecurringCount === 0 && syncOpen) {
+      setSyncOpen(false);
+      setMatchingRuleId(null);
+    }
+  }, [pendingRecurringCount, syncOpen]);
 
   const monthEntries = useMemo(() => {
     const prefix = `${props.year}-${String(props.month + 1).padStart(2, "0")}-`;
@@ -1068,31 +1079,211 @@ export function EntryList(props: {
             })()}
           </div>
           {pendingRecurringCount > 0 && (
-            <button
-              type="button"
-              class="xp-sync-btn"
-              title={`Sync ${pendingRecurringCount} pending recurring ${pendingRecurringCount === 1 ? "entry" : "entries"} for ${monthTitle(props.year, props.month)}`}
-              onClick={() => props.onSyncRecurring(props.year, props.month)}
-            >
-              <svg
-                width="12"
-                height="12"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.1"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
+            <div class="xp-sync-wrap">
+              <button
+                type="button"
+                class={`xp-sync-btn${syncOpen ? " on" : ""}`}
+                aria-expanded={syncOpen}
+                title={`Pending for ${monthTitle(props.year, props.month)}: ${pendingRecurring
+                  .map(
+                    ({ rule, date }) =>
+                      `${rule.label || (rule.kind === "income" ? "Earned" : rule.kind === "transfer" ? "Transfer" : "Spent")} (${formatMoney(rule.amount, props.currency, props.privacy)}, ${date})`,
+                  )
+                  .join(", ")}`}
+                onClick={() => setSyncOpen((v) => !v)}
               >
-                <polyline points="17 1 21 5 17 9" />
-                <path d="M3 11V9a4 4 0 0 1 4-4h14" />
-                <polyline points="7 23 3 19 7 15" />
-                <path d="M21 13v2a4 4 0 0 1-4 4H3" />
-              </svg>
-              <span>Sync recurring</span>
-              <span class="xp-sync-cnt">{pendingRecurringCount}</span>
-            </button>
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.1"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="17 1 21 5 17 9" />
+                  <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+                  <polyline points="7 23 3 19 7 15" />
+                  <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+                </svg>
+                <span>Sync recurring</span>
+                <span class="xp-sync-cnt">{pendingRecurringCount}</span>
+              </button>
+              {syncOpen && (
+                <div
+                  class="xp-sync-menu"
+                  role="dialog"
+                  aria-label="Pending recurring entries"
+                >
+                  <div class="xp-sync-list">
+                    {pendingRecurring.map(({ rule, date }) => {
+                      const recTags = rule.tagIds
+                        .map((tid) => tagMap.get(tid))
+                        .filter((t): t is Tag => Boolean(t));
+                      const recDot =
+                        rule.kind === "transfer"
+                          ? "var(--muted)"
+                          : recTags[0]
+                            ? PALETTE[recTags[0].color]
+                            : rule.kind === "income"
+                              ? EARNED_COLOR
+                              : SPENT_COLOR;
+                      const label =
+                        rule.label ||
+                        recTags.map((t) => t.name).join(", ") ||
+                        (rule.kind === "income"
+                          ? "Earned"
+                          : rule.kind === "transfer"
+                            ? "Transfer"
+                            : "Spent");
+                      const isMatching = matchingRuleId === rule.id;
+                      const monthPrefix = `${props.year}-${String(props.month + 1).padStart(2, "0")}-`;
+                      const candidates = isMatching
+                        ? props.entries
+                            .filter(
+                              (e) =>
+                                e.date.startsWith(monthPrefix) &&
+                                e.kind === rule.kind &&
+                                !e.recurringId,
+                            )
+                            .sort((a, b) => {
+                              const aExact = a.amount === rule.amount ? 0 : 1;
+                              const bExact = b.amount === rule.amount ? 0 : 1;
+                              if (aExact !== bExact) return aExact - bExact;
+                              return b.date.localeCompare(a.date);
+                            })
+                        : [];
+
+                      return (
+                        <div key={rule.id} class="xp-sync-item-wrap">
+                          <div class="xp-sync-item">
+                            <span class="dot" style={{ background: recDot }} />
+                            <div class="xp-sync-item-main">
+                              <span class="xp-sync-item-name">{label}</span>
+                              <span class="xp-sync-item-date">{date}</span>
+                            </div>
+                            <span
+                              class={`xp-tpl-amt ${rule.kind === "transfer" ? "xfer" : rule.kind === "income" ? "pos" : "neg"}`}
+                            >
+                              {rule.kind === "transfer"
+                                ? "⇄ "
+                                : rule.kind === "income"
+                                  ? "+"
+                                  : "-"}
+                              {formatMoney(
+                                rule.amount,
+                                props.currency,
+                                props.privacy,
+                              )}
+                            </span>
+                            <button
+                              type="button"
+                              class={`xp-sync-match-btn${isMatching ? " on" : ""}`}
+                              aria-expanded={isMatching}
+                              title="Link to an existing manual entry in this month"
+                              onClick={() =>
+                                setMatchingRuleId(isMatching ? null : rule.id)
+                              }
+                            >
+                              Match
+                            </button>
+                          </div>
+                          {isMatching && (
+                            <div class="xp-sync-candidates">
+                              {candidates.length === 0 ? (
+                                <div class="xp-sync-empty">
+                                  No unlinked{" "}
+                                  {rule.kind === "income"
+                                    ? "earned"
+                                    : rule.kind === "transfer"
+                                      ? "transfer"
+                                      : "spent"}{" "}
+                                  entries this month.
+                                </div>
+                              ) : (
+                                candidates.map((cand) => {
+                                  const candLabel =
+                                    cand.label ||
+                                    cand.tagIds
+                                      .map((tid) => tagMap.get(tid)?.name)
+                                      .filter(Boolean)
+                                      .join(", ") ||
+                                    (cand.kind === "income"
+                                      ? "Earned"
+                                      : cand.kind === "transfer"
+                                        ? "Transfer"
+                                        : "Spent");
+                                  return (
+                                    <button
+                                      key={cand.id}
+                                      type="button"
+                                      class="xp-sync-cand"
+                                      onClick={() => {
+                                        props.onUpdateEntry(cand.id, {
+                                          recurringId: rule.id,
+                                        });
+                                        setMatchingRuleId(null);
+                                      }}
+                                    >
+                                      <span class="xp-sync-cand-main">
+                                        <span class="xp-sync-cand-name">
+                                          {candLabel}
+                                        </span>
+                                        <span class="xp-sync-item-date">
+                                          {cand.date}
+                                        </span>
+                                      </span>
+                                      <span
+                                        class={`xp-tpl-amt ${cand.kind === "transfer" ? "xfer" : cand.kind === "income" ? "pos" : "neg"}`}
+                                      >
+                                        {cand.kind === "transfer"
+                                          ? "⇄ "
+                                          : cand.kind === "income"
+                                            ? "+"
+                                            : "-"}
+                                        {formatMoney(
+                                          cand.amount,
+                                          props.currency,
+                                          props.privacy,
+                                        )}
+                                      </span>
+                                    </button>
+                                  );
+                                })
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div class="xp-sync-actions">
+                    <button
+                      type="button"
+                      class="sh-install-btn sh-btn-secondary"
+                      onClick={() => {
+                        setSyncOpen(false);
+                        setMatchingRuleId(null);
+                      }}
+                    >
+                      Close
+                    </button>
+                    <button
+                      type="button"
+                      class="sh-btn-add"
+                      onClick={() => {
+                        props.onSyncRecurring(props.year, props.month);
+                        setSyncOpen(false);
+                      }}
+                    >
+                      Sync all ({pendingRecurringCount})
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           )}
         </div>
       </div>
