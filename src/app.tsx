@@ -199,6 +199,13 @@ export function App() {
         onDeleteAllData={ui.deleteAllData}
         canInstall={ui.canInstall}
         onInstall={ui.installApp}
+        syncConfig={ui.syncConfig}
+        syncStatus={ui.syncStatus}
+        syncError={ui.syncError}
+        onSetupSync={ui.setupSync}
+        onPairSync={ui.pairSync}
+        onSyncNow={ui.syncNow}
+        onDisconnectSync={ui.disconnectSync}
       />
 
       <TagSheet

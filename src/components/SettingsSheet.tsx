@@ -8,6 +8,7 @@ import {
   type ThemeName,
 } from "../state/settings";
 import type { BankAccount, Entry, Tag } from "../state/store";
+import type { SyncConfig, SyncStatus } from "../state/sync";
 
 function formatBytes(bytes: number): string {
   if (bytes <= 0) return "0 B";
@@ -114,10 +115,24 @@ export function SettingsSheet(props: {
   onDeleteAllData: () => void;
   canInstall?: boolean;
   onInstall?: () => void;
+  syncConfig: SyncConfig | null;
+  syncStatus: SyncStatus;
+  syncError: string | null;
+  onSetupSync: (serverUrl: string, passphrase: string) => Promise<SyncConfig>;
+  onPairSync: (pairingCode: string, passphrase: string) => Promise<void>;
+  onSyncNow: () => Promise<void>;
+  onDisconnectSync: () => void;
 }) {
   if (!props.open) return null;
 
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [syncMode, setSyncMode] = useState<"idle" | "create" | "pair">("idle");
+  const [syncUrl, setSyncUrl] = useState("");
+  const [syncPass, setSyncPass] = useState("");
+  const [syncCode, setSyncCode] = useState("");
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncFormErr, setSyncFormErr] = useState<string | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
   const [appBytes, setAppBytes] = useState<number>(() => getLoadedAppSize());
   const [visible, setVisible] = useState({
     app: true,
@@ -472,6 +487,174 @@ export function SettingsSheet(props: {
                 </span>
               </div>
             </div>
+          </div>
+
+          <div class="sh-row sh-sync-row">
+            <div class="sh-sync-head">
+              <div>
+                <div>Private sync</div>
+                <div class="sh-sub">
+                  {props.syncConfig
+                    ? props.syncStatus === "syncing"
+                      ? "Syncing..."
+                      : props.syncStatus === "offline"
+                        ? "Offline — changes queued locally"
+                        : props.syncStatus === "error"
+                          ? (props.syncError ?? "Sync error")
+                          : props.syncConfig.lastSyncedAt
+                            ? `Synced · ${new Date(props.syncConfig.lastSyncedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} (v${props.syncConfig.version})`
+                            : "Connected"
+                    : "End-to-end encrypted via apps-sync"}
+                </div>
+              </div>
+              {props.syncConfig ? (
+                <div class="sh-row-actions">
+                  <button
+                    type="button"
+                    class="sh-install-btn sh-btn-secondary"
+                    disabled={props.syncStatus === "syncing"}
+                    onClick={() => void props.onSyncNow()}
+                  >
+                    Sync
+                  </button>
+                  <button
+                    type="button"
+                    class="sh-install-btn sh-danger-btn"
+                    onClick={props.onDisconnectSync}
+                  >
+                    Off
+                  </button>
+                </div>
+              ) : (
+                syncMode === "idle" && (
+                  <div class="sh-row-actions">
+                    <button
+                      type="button"
+                      class="sh-install-btn sh-btn-secondary"
+                      onClick={() => {
+                        setSyncFormErr(null);
+                        setSyncMode("pair");
+                      }}
+                    >
+                      Pair
+                    </button>
+                    <button
+                      type="button"
+                      class="sh-install-btn"
+                      onClick={() => {
+                        setSyncFormErr(null);
+                        setSyncMode("create");
+                      }}
+                    >
+                      Enable
+                    </button>
+                  </div>
+                )
+              )}
+            </div>
+
+            {props.syncConfig && (
+              <div class="sh-sync-actions">
+                <button
+                  type="button"
+                  class="sh-install-btn sh-btn-secondary"
+                  onClick={() => {
+                    if (!props.syncConfig || !navigator.clipboard) return;
+                    void navigator.clipboard
+                      .writeText(props.syncConfig.pairingCode)
+                      .then(() => {
+                        setCopiedCode(true);
+                        setTimeout(() => setCopiedCode(false), 1600);
+                      });
+                  }}
+                >
+                  {copiedCode ? "Copied pairing code" : "Copy pairing code"}
+                </button>
+              </div>
+            )}
+
+            {!props.syncConfig && syncMode !== "idle" && (
+              <div class="sh-sync-form">
+                {syncMode === "create" ? (
+                  <input
+                    type="url"
+                    class="sh-input"
+                    placeholder="https://apps-sync.<you>.workers.dev"
+                    aria-label="Sync Worker URL"
+                    value={syncUrl}
+                    onInput={(e) =>
+                      setSyncUrl((e.target as HTMLInputElement).value)
+                    }
+                  />
+                ) : (
+                  <input
+                    type="text"
+                    class="sh-input"
+                    placeholder="Paste pairing code..."
+                    aria-label="Pairing code"
+                    value={syncCode}
+                    onInput={(e) =>
+                      setSyncCode((e.target as HTMLInputElement).value)
+                    }
+                  />
+                )}
+                <input
+                  type="password"
+                  class="sh-input"
+                  placeholder="Passphrase"
+                  aria-label="Sync passphrase"
+                  value={syncPass}
+                  onInput={(e) =>
+                    setSyncPass((e.target as HTMLInputElement).value)
+                  }
+                />
+                {syncFormErr && <div class="sh-sync-err">{syncFormErr}</div>}
+                <div class="sh-delete-actions">
+                  <button
+                    type="button"
+                    class="sh-install-btn sh-btn-secondary"
+                    disabled={syncBusy}
+                    onClick={() => {
+                      setSyncMode("idle");
+                      setSyncFormErr(null);
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    class="sh-install-btn"
+                    disabled={syncBusy}
+                    onClick={() => {
+                      setSyncBusy(true);
+                      setSyncFormErr(null);
+                      const action =
+                        syncMode === "create"
+                          ? props.onSetupSync(syncUrl, syncPass)
+                          : props.onPairSync(syncCode, syncPass);
+                      action
+                        .then(() => {
+                          setSyncMode("idle");
+                          setSyncPass("");
+                          setSyncCode("");
+                        })
+                        .catch((err) => {
+                          setSyncFormErr(
+                            err instanceof Error ? err.message : "Sync error",
+                          );
+                        })
+                        .finally(() => setSyncBusy(false));
+                    }}
+                  >
+                    {syncBusy
+                      ? "Connecting..."
+                      : syncMode === "create"
+                        ? "Create vault"
+                        : "Pair device"}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <div class="sh-row">

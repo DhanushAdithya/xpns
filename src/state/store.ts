@@ -9,6 +9,19 @@ import {
 import { idbClear, idbGet, idbSet } from "./db";
 import { daysInMonth, parseDateKey, toDateKey, todayRef } from "./dates";
 import { triggerFeedback } from "../ui/feedback";
+import {
+  createSyncConfig,
+  decryptPayload,
+  encryptPayload,
+  fetchRemoteSnapshot,
+  loadSyncConfig,
+  openSyncSocket,
+  pairFromCode,
+  putRemoteSnapshot,
+  saveSyncConfig,
+  type SyncConfig,
+  type SyncStatus,
+} from "./sync";
 
 export interface Tag {
   id: number;
@@ -131,6 +144,19 @@ const IDB_KEY_RECURRING = "recurring";
 const IDB_KEY_BANKS = "banks";
 const IDB_KEY_BANKS_SEEDED = "banks_seeded";
 const IDB_KEY_SETTINGS = "settings";
+const IDB_KEY_UPDATED_AT = "updated_at";
+
+interface SyncPayload {
+  v: 1;
+  tags: Tag[];
+  entries: Entry[];
+  templates: Template[];
+  recurring: RecurringRule[];
+  banks: BankAccount[];
+  banksSeeded: boolean;
+  settings: Settings;
+  updatedAt: number;
+}
 
 let tagsState: Tag[] = [];
 let entriesState: Entry[] = [];
@@ -139,6 +165,13 @@ let recurringState: RecurringRule[] = [];
 let banksState: BankAccount[] = [];
 let banksSeededState = false;
 let settingsState: Settings = { ...DEFAULT_SETTINGS };
+let dataUpdatedAtState = 0;
+let syncConfigState: SyncConfig | null = null;
+let syncStatusState: SyncStatus = "off";
+let syncErrorState: string | null = null;
+let syncSocket: WebSocket | null = null;
+let syncPushTimer: ReturnType<typeof setTimeout> | null = null;
+let syncInFlight = false;
 let yearState = todayRef().y;
 let monthState = todayRef().m;
 let selectedTagIdsState: number[] = [];
@@ -195,7 +228,7 @@ function persistLocalFallback(): void {
   } catch {}
 }
 
-function persistAll(): void {
+function writeLocalStorageOnly(): void {
   persistLocalFallback();
   void idbSet(IDB_KEY_TAGS, tagsState);
   void idbSet(IDB_KEY_ENTRIES, entriesState);
@@ -204,6 +237,271 @@ function persistAll(): void {
   void idbSet(IDB_KEY_BANKS, banksState);
   void idbSet(IDB_KEY_BANKS_SEEDED, banksSeededState);
   void idbSet(IDB_KEY_SETTINGS, settingsState);
+  void idbSet(IDB_KEY_UPDATED_AT, dataUpdatedAtState);
+}
+
+function persistAll(): void {
+  dataUpdatedAtState = Date.now();
+  writeLocalStorageOnly();
+  scheduleSyncPush();
+}
+
+function applyRemotePayload(remote: SyncPayload): void {
+  tagsState = normalizeTags(remote.tags);
+  banksState = normalizeBanks(remote.banks);
+  banksSeededState = Boolean(remote.banksSeeded);
+  if (banksState.length === 0 && !banksSeededState) {
+    banksState = [createCashBank()];
+    banksSeededState = true;
+  }
+  const validTagIds = new Set(tagsState.map((t) => t.id));
+  const validBankIds = new Set(banksState.map((b) => b.id));
+  entriesState = normalizeEntries(remote.entries, validTagIds, validBankIds);
+  templatesState = normalizeTemplates(
+    remote.templates,
+    validTagIds,
+    validBankIds,
+  );
+  recurringState = normalizeRecurring(
+    remote.recurring,
+    validTagIds,
+    validBankIds,
+  );
+  settingsState = normalizeSettings(remote.settings);
+  if (
+    settingsState.defaultBankId !== null &&
+    !validBankIds.has(settingsState.defaultBankId)
+  ) {
+    settingsState = { ...settingsState, defaultBankId: null };
+  }
+  dataUpdatedAtState =
+    typeof remote.updatedAt === "number" && Number.isFinite(remote.updatedAt)
+      ? remote.updatedAt
+      : Date.now();
+  applyTheme(settingsState.theme);
+  writeLocalStorageOnly();
+}
+
+function closeSyncSocket(): void {
+  if (syncSocket) {
+    try {
+      syncSocket.close();
+    } catch {}
+    syncSocket = null;
+  }
+}
+
+function connectSyncSocket(): void {
+  closeSyncSocket();
+  if (!syncConfigState) return;
+  syncSocket = openSyncSocket(syncConfigState, (remoteVersion) => {
+    if (syncConfigState && remoteVersion > syncConfigState.version) {
+      void syncNow();
+    }
+  });
+}
+
+function buildSyncPayload(): SyncPayload {
+  return {
+    v: 1,
+    tags: tagsState,
+    entries: entriesState,
+    templates: templatesState,
+    recurring: recurringState,
+    banks: banksState,
+    banksSeeded: banksSeededState,
+    settings: settingsState,
+    updatedAt: dataUpdatedAtState,
+  };
+}
+
+function scheduleSyncPush(): void {
+  if (!syncConfigState) return;
+  if (syncPushTimer !== null) clearTimeout(syncPushTimer);
+  syncPushTimer = setTimeout(() => {
+    syncPushTimer = null;
+    void pushSync();
+  }, 1200);
+}
+
+async function pushSync(): Promise<void> {
+  if (!syncConfigState || syncInFlight) return;
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    syncStatusState = "offline";
+    notify();
+    return;
+  }
+  syncInFlight = true;
+  syncStatusState = "syncing";
+  syncErrorState = null;
+  notify();
+
+  try {
+    const cfg = syncConfigState;
+    const { ciphertext, iv } = await encryptPayload(cfg, buildSyncPayload());
+    const res = await putRemoteSnapshot(cfg, cfg.version, ciphertext, iv);
+
+    if (res.ok) {
+      syncConfigState = {
+        ...cfg,
+        version: res.version,
+        lastSyncedAt: res.updatedAt,
+      };
+      saveSyncConfig(syncConfigState);
+      syncStatusState = "synced";
+    } else if (res.conflict.ciphertext && res.conflict.iv) {
+      const remote = await decryptPayload<SyncPayload>(
+        cfg,
+        res.conflict.ciphertext,
+        res.conflict.iv,
+      );
+      if ((remote.updatedAt ?? 0) >= dataUpdatedAtState) {
+        applyRemotePayload(remote);
+        syncConfigState = {
+          ...cfg,
+          version: res.conflict.version,
+          lastSyncedAt: res.conflict.updatedAt ?? Date.now(),
+        };
+        saveSyncConfig(syncConfigState);
+        syncStatusState = "synced";
+      } else {
+        const enc = await encryptPayload(cfg, buildSyncPayload());
+        const retry = await putRemoteSnapshot(
+          cfg,
+          res.conflict.version,
+          enc.ciphertext,
+          enc.iv,
+        );
+        if (retry.ok) {
+          syncConfigState = {
+            ...cfg,
+            version: retry.version,
+            lastSyncedAt: retry.updatedAt,
+          };
+          saveSyncConfig(syncConfigState);
+          syncStatusState = "synced";
+        } else {
+          syncStatusState = "error";
+          syncErrorState = "Conflict — try Sync now";
+        }
+      }
+    }
+  } catch (err) {
+    syncStatusState =
+      typeof navigator !== "undefined" && !navigator.onLine
+        ? "offline"
+        : "error";
+    syncErrorState = err instanceof Error ? err.message : "Sync failed";
+  } finally {
+    syncInFlight = false;
+    notify();
+  }
+}
+
+export async function syncNow(): Promise<void> {
+  if (!syncConfigState || syncInFlight) return;
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    syncStatusState = "offline";
+    notify();
+    return;
+  }
+  syncInFlight = true;
+  syncStatusState = "syncing";
+  syncErrorState = null;
+  notify();
+
+  try {
+    const cfg = syncConfigState;
+    const remote = await fetchRemoteSnapshot(cfg);
+    if (remote.ciphertext && remote.iv) {
+      const decrypted = await decryptPayload<SyncPayload>(
+        cfg,
+        remote.ciphertext,
+        remote.iv,
+      );
+      if ((decrypted.updatedAt ?? 0) >= dataUpdatedAtState) {
+        applyRemotePayload(decrypted);
+        syncConfigState = {
+          ...cfg,
+          version: remote.version,
+          lastSyncedAt: remote.updatedAt ?? Date.now(),
+        };
+        saveSyncConfig(syncConfigState);
+        syncStatusState = "synced";
+        return;
+      }
+    }
+
+    const { ciphertext, iv } = await encryptPayload(cfg, buildSyncPayload());
+    const put = await putRemoteSnapshot(cfg, remote.version, ciphertext, iv);
+    if (put.ok) {
+      syncConfigState = {
+        ...cfg,
+        version: put.version,
+        lastSyncedAt: put.updatedAt,
+      };
+      saveSyncConfig(syncConfigState);
+      syncStatusState = "synced";
+    } else {
+      syncStatusState = "error";
+      syncErrorState = "Conflict — try again";
+    }
+  } catch (err) {
+    syncStatusState =
+      typeof navigator !== "undefined" && !navigator.onLine
+        ? "offline"
+        : "error";
+    syncErrorState = err instanceof Error ? err.message : "Sync failed";
+  } finally {
+    syncInFlight = false;
+    notify();
+  }
+}
+
+export async function setupSync(
+  serverUrl: string,
+  passphrase: string,
+): Promise<SyncConfig> {
+  const cfg = await createSyncConfig(serverUrl, passphrase);
+  syncConfigState = cfg;
+  saveSyncConfig(cfg);
+  syncStatusState = "idle";
+  syncErrorState = null;
+  notify();
+  await syncNow();
+  connectSyncSocket();
+  showToast("Sync enabled");
+  return cfg;
+}
+
+export async function pairSync(
+  pairingCode: string,
+  passphrase: string,
+): Promise<void> {
+  const cfg = await pairFromCode(pairingCode, passphrase);
+  syncConfigState = cfg;
+  saveSyncConfig(cfg);
+  dataUpdatedAtState = 0;
+  syncStatusState = "idle";
+  syncErrorState = null;
+  notify();
+  await syncNow();
+  connectSyncSocket();
+  showToast("Device paired & synced");
+}
+
+export function disconnectSync(): void {
+  if (syncPushTimer !== null) {
+    clearTimeout(syncPushTimer);
+    syncPushTimer = null;
+  }
+  closeSyncSocket();
+  syncConfigState = null;
+  syncStatusState = "off";
+  syncErrorState = null;
+  saveSyncConfig(null);
+  notify();
+  showToast("Sync disconnected");
 }
 
 function normalizeTags(raw: unknown): Tag[] {
@@ -675,6 +973,10 @@ export async function initStore(): Promise<void> {
   let rawBanks = await idbGet<unknown>(IDB_KEY_BANKS);
   let rawBanksSeeded = await idbGet<boolean>(IDB_KEY_BANKS_SEEDED);
   let rawSettings = await idbGet<unknown>(IDB_KEY_SETTINGS);
+  const rawUpdatedAt = await idbGet<number>(IDB_KEY_UPDATED_AT);
+  if (typeof rawUpdatedAt === "number" && Number.isFinite(rawUpdatedAt)) {
+    dataUpdatedAtState = rawUpdatedAt;
+  }
 
   if (
     !rawTags &&
@@ -732,6 +1034,13 @@ export async function initStore(): Promise<void> {
   }
 
   applyTheme(settingsState.theme);
+
+  syncConfigState = loadSyncConfig();
+  if (syncConfigState) {
+    syncStatusState = "idle";
+    connectSyncSocket();
+    void syncNow();
+  }
 
   if (typeof window !== "undefined") {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
@@ -1766,6 +2075,7 @@ export const storeActions = {
     selectedTagIdsState = [];
     filterModeState = "all";
     sheetState = null;
+    disconnectSync();
     applyTheme(settingsState.theme);
     try {
       localStorage.removeItem(LS_KEY);
@@ -1809,6 +2119,13 @@ export function useStore() {
     sheet: sheetState,
     toast: toastState,
     canInstall: deferredPrompt !== null,
+    syncConfig: syncConfigState,
+    syncStatus: syncStatusState,
+    syncError: syncErrorState,
+    setupSync,
+    pairSync,
+    syncNow,
+    disconnectSync,
     ...storeActions,
     dismissToast,
   };

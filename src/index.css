@@ -1413,6 +1413,43 @@ button:focus-visible,
   align-items: stretch;
   gap: 10px;
 }
+.sh-sync-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.sh-sync-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+.sh-sync-actions {
+  display: flex;
+  gap: 6px;
+}
+.sh-sync-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--cell-dim);
+  border: 1px solid var(--line);
+}
+.sh-sync-form .sh-input {
+  flex: none;
+  width: 100%;
+  height: 38px;
+  background: var(--surface);
+}
+.sh-sync-form .sh-input::placeholder {
+  color: var(--muted);
+}
+.sh-sync-err {
+  font-size: 12px;
+  color: var(--spent);
+}
 .sh-delete-head {
   display: flex;
   align-items: center;
