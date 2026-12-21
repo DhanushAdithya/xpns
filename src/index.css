@@ -791,12 +791,41 @@ button:focus-visible,
   padding-bottom: 8px;
   border-bottom: 1px solid var(--line);
 }
+.xp-tpl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
 .xp-tpl-title {
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--muted);
+}
+.xp-tpl-add-btn {
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  background: var(--cell-dim);
+  color: var(--muted);
+  transition:
+    background 0.1s,
+    color 0.1s,
+    border-color 0.1s;
+}
+.xp-tpl-add-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+  border-color: var(--text);
+}
+.xp-tpl-add-btn.on {
+  background: var(--text);
+  color: var(--bg);
+  border-color: var(--text);
 }
 .xp-tpl-hint {
   font-size: 12px;

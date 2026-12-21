@@ -624,6 +624,19 @@ export function EntryList(props: {
     }
   };
 
+  const NEW_ITEM_ID = "__new__";
+
+  const startNewTemplate = () => {
+    setEditingRecId(null);
+    setEditingTplId(NEW_ITEM_ID);
+    setEditTplKind("expense");
+    setEditTplAmount("");
+    setEditTplLabel("");
+    setEditTplTagIds([]);
+    setEditTplBankId(props.defaultBankId);
+    setEditTplToBankId(null);
+  };
+
   const startEditTemplate = (tpl: Template) => {
     setEditingRecId(null);
     setEditingTplId(tpl.id);
@@ -644,14 +657,25 @@ export function EntryList(props: {
 
   const saveEditTemplate = () => {
     if (!editingTplId || !isTplEditValid) return;
-    props.onUpdateTemplate(editingTplId, {
-      kind: editTplKind,
-      amount: parseFloat(editTplAmount),
-      label: editTplLabel,
-      tagIds: editTplTagIds,
-      bankId: editTplBankId,
-      toBankId: editTplKind === "transfer" ? editTplToBankId : null,
-    });
+    if (editingTplId === NEW_ITEM_ID) {
+      props.onAddTemplate(
+        editTplKind,
+        parseFloat(editTplAmount),
+        editTplLabel,
+        editTplTagIds,
+        editTplBankId,
+        editTplKind === "transfer" ? editTplToBankId : null,
+      );
+    } else {
+      props.onUpdateTemplate(editingTplId, {
+        kind: editTplKind,
+        amount: parseFloat(editTplAmount),
+        label: editTplLabel,
+        tagIds: editTplTagIds,
+        bankId: editTplBankId,
+        toBankId: editTplKind === "transfer" ? editTplToBankId : null,
+      });
+    }
     setEditingTplId(null);
   };
 
@@ -659,6 +683,21 @@ export function EntryList(props: {
     if (rule.frequency === "monthly") return `Monthly · ${rule.day}`;
     const freqLabel = rule.frequency === "quarterly" ? "Quarterly" : "Yearly";
     return `${freqLabel} · ${monthsShort[rule.month]} ${rule.day}`;
+  };
+
+  const startNewRecurring = () => {
+    const p = parseDateKey(dateInput) ?? today;
+    setEditingTplId(null);
+    setEditingRecId(NEW_ITEM_ID);
+    setEditRecFreq("monthly");
+    setEditRecMonth(p.m);
+    setEditRecDay(p.d);
+    setEditRecKind("expense");
+    setEditRecAmount("");
+    setEditRecLabel("");
+    setEditRecTagIds([]);
+    setEditRecBankId(props.defaultBankId);
+    setEditRecToBankId(null);
   };
 
   const startEditRecurring = (rule: RecurringRule) => {
@@ -684,17 +723,31 @@ export function EntryList(props: {
 
   const saveEditRecurring = () => {
     if (!editingRecId || !isRecEditValid) return;
-    props.onUpdateRecurring(editingRecId, {
-      frequency: editRecFreq,
-      month: editRecMonth,
-      day: editRecDay,
-      kind: editRecKind,
-      amount: parseFloat(editRecAmount),
-      label: editRecLabel,
-      tagIds: editRecTagIds,
-      bankId: editRecBankId,
-      toBankId: editRecKind === "transfer" ? editRecToBankId : null,
-    });
+    if (editingRecId === NEW_ITEM_ID) {
+      props.onAddRecurring({
+        frequency: editRecFreq,
+        month: editRecMonth,
+        day: editRecDay,
+        kind: editRecKind,
+        amount: parseFloat(editRecAmount),
+        label: editRecLabel,
+        tagIds: editRecTagIds,
+        bankId: editRecBankId,
+        toBankId: editRecKind === "transfer" ? editRecToBankId : null,
+      });
+    } else {
+      props.onUpdateRecurring(editingRecId, {
+        frequency: editRecFreq,
+        month: editRecMonth,
+        day: editRecDay,
+        kind: editRecKind,
+        amount: parseFloat(editRecAmount),
+        label: editRecLabel,
+        tagIds: editRecTagIds,
+        bankId: editRecBankId,
+        toBankId: editRecKind === "transfer" ? editRecToBankId : null,
+      });
+    }
     setEditingRecId(null);
   };
 
@@ -1346,8 +1399,35 @@ export function EntryList(props: {
       {formOpen && (
         <form class="xp-form-card" onSubmit={handleSubmit}>
           <div class="xp-tpl-sec">
-            <span class="xp-tpl-title">Quick add</span>
-            {props.templates.length === 0 ? (
+            <div class="xp-tpl-head">
+              <span class="xp-tpl-title">Quick add</span>
+              <button
+                type="button"
+                class={`xp-tpl-add-btn${editingTplId === NEW_ITEM_ID ? " on" : ""}`}
+                aria-label="Add template without entry"
+                title="Add template"
+                onClick={() =>
+                  editingTplId === NEW_ITEM_ID
+                    ? setEditingTplId(null)
+                    : startNewTemplate()
+                }
+              >
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.4"
+                  stroke-linecap="round"
+                  aria-hidden="true"
+                >
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+              </button>
+            </div>
+            {props.templates.length === 0 && editingTplId !== NEW_ITEM_ID ? (
               <span class="xp-tpl-hint">
                 Save an entry as a template below (e.g. Daily travel, SIP,
                 Subscription)
@@ -1569,7 +1649,7 @@ export function EntryList(props: {
                     disabled={!isTplEditValid}
                     onClick={saveEditTemplate}
                   >
-                    Save
+                    {editingTplId === NEW_ITEM_ID ? "Add" : "Save"}
                   </button>
                   <button
                     type="button"
@@ -1584,8 +1664,35 @@ export function EntryList(props: {
           </div>
 
           <div class="xp-tpl-sec">
-            <span class="xp-tpl-title">Recurring</span>
-            {props.recurring.length === 0 ? (
+            <div class="xp-tpl-head">
+              <span class="xp-tpl-title">Recurring</span>
+              <button
+                type="button"
+                class={`xp-tpl-add-btn${editingRecId === NEW_ITEM_ID ? " on" : ""}`}
+                aria-label="Add recurring rule without entry"
+                title="Add recurring rule"
+                onClick={() =>
+                  editingRecId === NEW_ITEM_ID
+                    ? setEditingRecId(null)
+                    : startNewRecurring()
+                }
+              >
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.4"
+                  stroke-linecap="round"
+                  aria-hidden="true"
+                >
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+              </button>
+            </div>
+            {props.recurring.length === 0 && editingRecId !== NEW_ITEM_ID ? (
               <span class="xp-tpl-hint">
                 Mark an entry as recurring below to schedule monthly, quarterly,
                 or yearly repeats
@@ -1818,7 +1925,7 @@ export function EntryList(props: {
                     disabled={!isRecEditValid}
                     onClick={saveEditRecurring}
                   >
-                    Save
+                    {editingRecId === NEW_ITEM_ID ? "Add" : "Save"}
                   </button>
                   <button
                     type="button"
