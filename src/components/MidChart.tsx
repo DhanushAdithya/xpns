@@ -1,15 +1,34 @@
-import { useMemo } from "preact/hooks";
+import { useMemo, useState } from "preact/hooks";
 import {
+  dayOfMonth,
   daysInYear,
   jan1MondayOffset,
+  matrixLayout,
+  matrixMonthLabels,
   monthOfYear,
+  narrowWeekdayNames,
   parseDateKey,
+  toDateKey,
+  todayRef,
+  weekdayOf,
   ymdToIdx,
 } from "../state/dates";
 import { EARNED_COLOR, PALETTE, SPENT_COLOR } from "../state/palette";
 import type { ChartFrequency, ChartVariant } from "../state/settings";
 import type { Entry, FilterMode, Tag } from "../state/store";
 import { formatMoney, monthNames } from "../ui/i18n";
+
+type HeatMetric = "earned" | "spent" | "net";
+
+function heatLevel(val: number, maxVal: number): 0 | 1 | 2 | 3 | 4 {
+  if (val <= 0) return 0;
+  if (maxVal <= 1) return 4;
+  const ratio = val / maxVal;
+  if (ratio > 0.75) return 4;
+  if (ratio > 0.5) return 3;
+  if (ratio > 0.25) return 2;
+  return 1;
+}
 
 interface ChartBucket {
   key: string | number;
@@ -38,8 +57,33 @@ export function MidChart(props: {
   onSelectTag: (id: number) => void;
 }) {
   const monthsShort = useMemo(() => monthNames(), []);
+  const wdNames = useMemo(() => narrowWeekdayNames(), []);
+  const today = useMemo(() => todayRef(), []);
   const isAll = props.filterMode === "all";
   const hasTagFilter = !isAll && props.selectedTagIds.length > 0;
+  const [matrixOpen, setMatrixOpen] = useState(false);
+  const [heatMetric, setHeatMetric] = useState<HeatMetric | null>(null);
+
+  const showMatrix = matrixOpen || (isAll && heatMetric !== null);
+  const activeHeat: HeatMetric = heatMetric ?? "net";
+
+  const onToggleMetric = (metric: HeatMetric) => {
+    if (showMatrix && activeHeat === metric) {
+      setMatrixOpen(false);
+      setHeatMetric(null);
+      return;
+    }
+    setHeatMetric(metric);
+  };
+
+  const onToggleMatrixView = () => {
+    if (showMatrix) {
+      setMatrixOpen(false);
+      setHeatMetric(null);
+    } else {
+      setMatrixOpen(true);
+    }
+  };
 
   const stats = useMemo(() => {
     const allowed = hasTagFilter ? new Set(props.selectedTagIds) : null;
@@ -232,8 +276,6 @@ export function MidChart(props: {
   const colW = svgW / count;
   const barW = Math.max(3, Math.min(28, colW * 0.62));
 
-  const isSimple = props.chartVariant === "simple";
-
   const tagBounds = useMemo(() => {
     if (isAll) return { min: 0, max: 1, maxAbs: 1 };
     let min = 0;
@@ -258,7 +300,6 @@ export function MidChart(props: {
   const yOf = (val: number) =>
     padTop + 6 + ((maxLine - val) / lineSpan) * (plotH - 12);
   const zeroY = yOf(0);
-  const allLineColor = stats.totalNet >= 0 ? EARNED_COLOR : SPENT_COLOR;
   const allCoords = lineVals.map((v, i) => ({
     x: i * colW + colW / 2,
     y: yOf(v),
@@ -279,6 +320,59 @@ export function MidChart(props: {
   const allLinePath = buildLinePath(allCoords);
   const allAreaPath = buildAreaPath(allCoords, zeroY);
 
+  const matrixData = useMemo(() => {
+    const allowed = hasTagFilter ? new Set(props.selectedTagIds) : null;
+    const earnedByDay = new Map<string, number>();
+    const spentByDay = new Map<string, number>();
+    let maxEarned = 0;
+    let maxSpent = 0;
+    let maxAbsNet = 0;
+
+    for (const e of props.entries) {
+      if (e.kind === "transfer") continue;
+      if (allowed && !e.tagIds.some((tid) => allowed.has(tid))) continue;
+      const p = parseDateKey(e.date);
+      if (!p || p.y !== props.year) continue;
+      if (e.kind === "income") {
+        earnedByDay.set(e.date, (earnedByDay.get(e.date) ?? 0) + e.amount);
+      } else {
+        spentByDay.set(e.date, (spentByDay.get(e.date) ?? 0) + e.amount);
+      }
+    }
+
+    const totalDays = daysInYear(props.year);
+    for (let idx = 0; idx < totalDays; idx++) {
+      const m = monthOfYear(props.year, idx);
+      const d = dayOfMonth(props.year, idx);
+      const key = toDateKey(props.year, m, d);
+      const e = earnedByDay.get(key) ?? 0;
+      const s = spentByDay.get(key) ?? 0;
+      const n = Math.abs(e - s);
+      if (e > maxEarned) maxEarned = e;
+      if (s > maxSpent) maxSpent = s;
+      if (n > maxAbsNet) maxAbsNet = n;
+    }
+
+    return { earnedByDay, spentByDay, maxEarned, maxSpent, maxAbsNet };
+  }, [
+    props.entries,
+    props.year,
+    hasTagFilter,
+    props.selectedTagIds,
+  ]);
+
+  const layout = useMemo(() => matrixLayout(props.year, 0), [props.year]);
+  const monthLabels = useMemo(
+    () => matrixMonthLabels(props.year, 0),
+    [props.year],
+  );
+  const heatColor =
+    activeHeat === "earned"
+      ? "var(--earned)"
+      : activeHeat === "spent"
+        ? "var(--spent)"
+        : "var(--text)";
+
   const freqPeriodLabel =
     props.chartFrequency === "week"
       ? "Weekly"
@@ -286,57 +380,73 @@ export function MidChart(props: {
         ? "Yearly"
         : "Monthly";
 
+  const isSimple = props.chartVariant === "simple";
+
   return (
-    <section class="chart-sec" aria-label={`${freqPeriodLabel} cashflow chart`}>
+    <section
+      class="chart-sec"
+      aria-label={
+        showMatrix
+          ? `${props.year} ${activeHeat} heatmap matrix`
+          : `${freqPeriodLabel} cashflow chart`
+      }
+    >
       <div class="chart-head">
         {isAll ? (
           <div class="chart-legend">
-            {isSimple ? (
-              <span class="chart-legend-item">
-                <span class="dot" style={{ background: allLineColor }} />
-                <span class="chart-legend-label">Saved</span>
-                <b
-                  class={`chart-legend-val${stats.totalNet >= 0 ? " pos" : " neg"}`}
-                >
-                  {stats.totalNet >= 0 ? "+" : ""}
-                  {formatMoney(stats.totalNet, props.currency, props.privacy)}
-                </b>
-              </span>
-            ) : (
-              <>
-                <span class="chart-legend-item">
-                  <span class="dot" style={{ background: EARNED_COLOR }} />
-                  <span class="chart-legend-label">Earned</span>
-                  <b class="chart-legend-val">
-                    {formatMoney(
-                      stats.totalEarned,
-                      props.currency,
-                      props.privacy,
-                    )}
-                  </b>
-                </span>
-                <span class="chart-legend-item">
-                  <span class="dot" style={{ background: SPENT_COLOR }} />
-                  <span class="chart-legend-label">Spent</span>
-                  <b class="chart-legend-val">
-                    {formatMoney(
-                      stats.totalSpent,
-                      props.currency,
-                      props.privacy,
-                    )}
-                  </b>
-                </span>
-                <span class="chart-legend-item chart-net">
-                  <span class="chart-legend-label">Net</span>
-                  <b
-                    class={`chart-legend-val${stats.totalNet >= 0 ? " pos" : " neg"}`}
-                  >
-                    {stats.totalNet >= 0 ? "+" : ""}
-                    {formatMoney(stats.totalNet, props.currency, props.privacy)}
-                  </b>
-                </span>
-              </>
-            )}
+            <button
+              type="button"
+              class={`chart-legend-item chart-legend-btn chart-metric-btn${showMatrix && activeHeat === "earned" ? " on" : ""}`}
+              aria-pressed={showMatrix && activeHeat === "earned"}
+              onClick={() => onToggleMetric("earned")}
+              title={
+                showMatrix && activeHeat === "earned"
+                  ? "Back to chart"
+                  : "Show earned heatmap"
+              }
+            >
+              <span class="dot" style={{ background: EARNED_COLOR }} />
+              <span class="chart-legend-label">Earned</span>
+              <b class="chart-legend-val">
+                {formatMoney(stats.totalEarned, props.currency, props.privacy)}
+              </b>
+            </button>
+            <button
+              type="button"
+              class={`chart-legend-item chart-legend-btn chart-metric-btn${showMatrix && activeHeat === "spent" ? " on" : ""}`}
+              aria-pressed={showMatrix && activeHeat === "spent"}
+              onClick={() => onToggleMetric("spent")}
+              title={
+                showMatrix && activeHeat === "spent"
+                  ? "Back to chart"
+                  : "Show spent heatmap"
+              }
+            >
+              <span class="dot" style={{ background: SPENT_COLOR }} />
+              <span class="chart-legend-label">Spent</span>
+              <b class="chart-legend-val">
+                {formatMoney(stats.totalSpent, props.currency, props.privacy)}
+              </b>
+            </button>
+            <button
+              type="button"
+              class={`chart-legend-item chart-legend-btn chart-metric-btn chart-net${showMatrix && activeHeat === "net" ? " on" : ""}`}
+              aria-pressed={showMatrix && activeHeat === "net"}
+              onClick={() => onToggleMetric("net")}
+              title={
+                showMatrix && activeHeat === "net"
+                  ? "Back to chart"
+                  : "Show net heatmap"
+              }
+            >
+              <span class="chart-legend-label">Net</span>
+              <b
+                class={`chart-legend-val${stats.totalNet >= 0 ? " pos" : " neg"}`}
+              >
+                {stats.totalNet >= 0 ? "+" : ""}
+                {formatMoney(stats.totalNet, props.currency, props.privacy)}
+              </b>
+            </button>
           </div>
         ) : (
           <div class="chart-legend">
@@ -369,9 +479,153 @@ export function MidChart(props: {
             )}
           </div>
         )}
+
+        <button
+          type="button"
+          class={`chart-mode-btn${showMatrix ? " on" : ""}`}
+          onClick={onToggleMatrixView}
+          aria-pressed={showMatrix}
+          aria-label={showMatrix ? "Show chart view" : "Show matrix view"}
+          title={showMatrix ? "Show chart" : "Show matrix"}
+        >
+          {showMatrix ? (
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <line x1="6" y1="20" x2="6" y2="14" />
+              <line x1="12" y1="20" x2="12" y2="6" />
+              <line x1="18" y1="20" x2="18" y2="10" />
+            </svg>
+          ) : (
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="3" y="3" width="5" height="5" />
+              <rect x="10" y="3" width="5" height="5" />
+              <rect x="17" y="3" width="4" height="5" />
+              <rect x="3" y="10" width="5" height="5" />
+              <rect x="10" y="10" width="5" height="5" />
+              <rect x="17" y="10" width="4" height="5" />
+              <rect x="3" y="17" width="5" height="4" />
+              <rect x="10" y="17" width="5" height="4" />
+              <rect x="17" y="17" width="4" height="4" />
+            </svg>
+          )}
+        </button>
       </div>
 
-      <svg
+      {showMatrix ? (
+        <div
+          class="chart-matrix-wrap"
+          style={{ "--heat-color": heatColor } as Record<string, string>}
+        >
+          <div class="chart-mx-scroll">
+            <div
+              class="mx"
+              style={{
+                gridTemplateColumns: `14px repeat(${layout.colCount}, var(--mx))`,
+                gridTemplateRows: `12px repeat(${layout.rows.length}, var(--mx))`,
+              }}
+            >
+              {monthLabels.map((l) => (
+                <button
+                  key={`m${l.m}`}
+                  type="button"
+                  class={`mx-lab${l.m === props.month ? " on" : ""}`}
+                  style={{ gridColumn: `${l.col + 2} / span 2`, gridRow: 1 }}
+                  aria-label={`Jump to ${monthsShort[l.m]} ${props.year}`}
+                  onClick={() => props.onSelectMonth(l.m)}
+                >
+                  {monthsShort[l.m]}
+                </button>
+              ))}
+              {layout.rows.map((wd, i) => (
+                <span key={`w${wd}`} class="mx-wd" style={{ gridRow: i + 2 }}>
+                  {wdNames[wd]}
+                </span>
+              ))}
+              {Array.from({ length: daysInYear(props.year) }, (_, idx) => {
+                const wd = weekdayOf(props.year, idx);
+                const row = layout.rowOf(wd);
+                const col = layout.colOf(idx);
+                const m = monthOfYear(props.year, idx);
+                const d = dayOfMonth(props.year, idx);
+                const key = toDateKey(props.year, m, d);
+                const earned = matrixData.earnedByDay.get(key) ?? 0;
+                const spent = matrixData.spentByDay.get(key) ?? 0;
+                const net = earned - spent;
+                const val =
+                  activeHeat === "earned"
+                    ? earned
+                    : activeHeat === "spent"
+                      ? spent
+                      : Math.abs(net);
+                const maxVal =
+                  activeHeat === "earned"
+                    ? matrixData.maxEarned
+                    : activeHeat === "spent"
+                      ? matrixData.maxSpent
+                      : matrixData.maxAbsNet;
+                const level = heatLevel(val, maxVal);
+                const isToday =
+                  props.year === today.y && m === today.m && d === today.d;
+                const isFuture =
+                  props.year > today.y ||
+                  (props.year === today.y &&
+                    (m > today.m || (m === today.m && d > today.d)));
+                const metricText =
+                  activeHeat === "earned"
+                    ? `Earned ${formatMoney(earned, props.currency, props.privacy)}`
+                    : activeHeat === "spent"
+                      ? `Spent ${formatMoney(spent, props.currency, props.privacy)}`
+                      : `Net ${net >= 0 ? "+" : ""}${formatMoney(net, props.currency, props.privacy)}`;
+                const label =
+                  val > 0
+                    ? `${monthsShort[m]} ${d}, ${props.year}: ${metricText}`
+                    : `${monthsShort[m]} ${d}, ${props.year}`;
+
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    class={`mx-cell${level > 0 ? ` lv${level}` : ""}${isFuture ? " f" : ""}${isToday ? " t" : ""}${m === props.month ? " cur-m" : ""}`}
+                    style={{ gridColumn: col + 1, gridRow: row + 1 }}
+                    aria-label={label}
+                    title={label}
+                    onClick={() => props.onSelectMonth(m)}
+                  />
+                );
+              })}
+            </div>
+          </div>
+          <div class="mx-legend" aria-hidden="true">
+            <span>Less</span>
+            <span class="mx-leg-cell" />
+            <span class="mx-leg-cell lv1" />
+            <span class="mx-leg-cell lv2" />
+            <span class="mx-leg-cell lv3" />
+            <span class="mx-leg-cell lv4" />
+            <span>More</span>
+          </div>
+        </div>
+      ) : (
+        <svg
         class="chart-svg"
         viewBox={`0 0 ${svgW} ${svgH}`}
         role="img"
@@ -796,6 +1050,7 @@ export function MidChart(props: {
           </>
         )}
       </svg>
+      )}
     </section>
   );
 }

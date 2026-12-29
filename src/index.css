@@ -505,6 +505,137 @@ button:focus-visible,
 .chart-legend-val.neg {
   color: var(--spent);
 }
+.chart-metric-btn {
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  transition:
+    background 0.1s,
+    border-color 0.1s;
+}
+.chart-metric-btn:hover {
+  background: var(--hover);
+  border-color: var(--line);
+}
+.chart-metric-btn:hover .chart-legend-label {
+  text-decoration: none;
+}
+.chart-metric-btn.on {
+  background: var(--cell-dim);
+  border-color: var(--text);
+}
+.chart-metric-btn.on .chart-legend-label {
+  color: var(--text);
+}
+.chart-mode-btn {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  transition:
+    background 0.1s,
+    color 0.1s,
+    border-color 0.1s;
+}
+.chart-mode-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.chart-mode-btn.on {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
+.chart-matrix-wrap {
+  --heat-color: var(--text);
+  padding-top: 2px;
+}
+.chart-mx-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.chart-mx-scroll::-webkit-scrollbar {
+  display: none;
+}
+.mx {
+  --mx: 10px;
+  display: grid;
+  gap: 2.5px;
+  width: max-content;
+  margin-inline: auto;
+  padding-block: 4px 6px;
+}
+.mx-cell {
+  width: var(--mx);
+  height: var(--mx);
+  background: var(--cell);
+  display: block;
+}
+.mx-cell:hover {
+  outline: 1.5px solid var(--text);
+  outline-offset: -1px;
+}
+.mx-cell.f {
+  opacity: 0.38;
+}
+.mx-cell.t {
+  box-shadow: inset 0 0 0 1.5px var(--text);
+}
+.mx-cell.lv1,
+.mx-leg-cell.lv1 {
+  background: color-mix(in srgb, var(--heat-color) 28%, var(--cell));
+}
+.mx-cell.lv2,
+.mx-leg-cell.lv2 {
+  background: color-mix(in srgb, var(--heat-color) 52%, var(--cell));
+}
+.mx-cell.lv3,
+.mx-leg-cell.lv3 {
+  background: color-mix(in srgb, var(--heat-color) 76%, var(--cell));
+}
+.mx-cell.lv4,
+.mx-leg-cell.lv4 {
+  background: var(--heat-color);
+}
+.mx-lab {
+  font-size: 9px;
+  font-weight: 650;
+  line-height: 12px;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  text-align: left;
+}
+.mx-lab:hover,
+.mx-lab.on {
+  color: var(--text);
+}
+.mx-wd {
+  grid-column: 1;
+  font-size: 8.5px;
+  line-height: var(--mx);
+  text-align: center;
+  color: var(--muted);
+}
+.mx-legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.mx-leg-cell {
+  width: 10px;
+  height: 10px;
+  background: var(--cell);
+}
 .chart-svg {
   display: block;
   width: 100%;
