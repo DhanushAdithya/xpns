@@ -172,6 +172,8 @@ let syncErrorState: string | null = null;
 let syncSocket: WebSocket | null = null;
 let syncPushTimer: ReturnType<typeof setTimeout> | null = null;
 let syncInFlight = false;
+let syncDirtyState = false;
+let syncQueuedState = false;
 let yearState = todayRef().y;
 let monthState = todayRef().m;
 let selectedTagIdsState: number[] = [];
@@ -242,6 +244,7 @@ function writeLocalStorageOnly(): void {
 
 function persistAll(): void {
   dataUpdatedAtState = Date.now();
+  syncDirtyState = true;
   writeLocalStorageOnly();
   scheduleSyncPush();
 }
@@ -279,6 +282,7 @@ function applyRemotePayload(remote: SyncPayload): void {
       ? remote.updatedAt
       : Date.now();
   applyTheme(settingsState.theme);
+  syncDirtyState = false;
   writeLocalStorageOnly();
 }
 
@@ -299,6 +303,18 @@ function connectSyncSocket(): void {
       void syncNow();
     }
   });
+}
+
+function ensureSyncSocket(): void {
+  if (!syncConfigState) return;
+  if (
+    syncSocket &&
+    (syncSocket.readyState === WebSocket.OPEN ||
+      syncSocket.readyState === WebSocket.CONNECTING)
+  ) {
+    return;
+  }
+  connectSyncSocket();
 }
 
 function buildSyncPayload(): SyncPayload {
@@ -342,6 +358,7 @@ async function pushSync(): Promise<void> {
     const res = await putRemoteSnapshot(cfg, cfg.version, ciphertext, iv);
 
     if (res.ok) {
+      syncDirtyState = false;
       syncConfigState = {
         ...cfg,
         version: res.version,
@@ -373,6 +390,7 @@ async function pushSync(): Promise<void> {
           enc.iv,
         );
         if (retry.ok) {
+          syncDirtyState = false;
           syncConfigState = {
             ...cfg,
             version: retry.version,
@@ -395,11 +413,19 @@ async function pushSync(): Promise<void> {
   } finally {
     syncInFlight = false;
     notify();
+    if (syncQueuedState) {
+      syncQueuedState = false;
+      void syncNow();
+    }
   }
 }
 
 export async function syncNow(): Promise<void> {
-  if (!syncConfigState || syncInFlight) return;
+  if (!syncConfigState) return;
+  if (syncInFlight) {
+    syncQueuedState = true;
+    return;
+  }
   if (typeof navigator !== "undefined" && !navigator.onLine) {
     syncStatusState = "offline";
     notify();
@@ -419,8 +445,14 @@ export async function syncNow(): Promise<void> {
         remote.ciphertext,
         remote.iv,
       );
-      if ((decrypted.updatedAt ?? 0) >= dataUpdatedAtState) {
-        applyRemotePayload(decrypted);
+      const shouldPull =
+        (!syncDirtyState && remote.version >= cfg.version) ||
+        (decrypted.updatedAt ?? 0) >= dataUpdatedAtState;
+      if (shouldPull) {
+        if (remote.version > cfg.version || !syncDirtyState) {
+          applyRemotePayload(decrypted);
+        }
+        syncDirtyState = false;
         syncConfigState = {
           ...cfg,
           version: remote.version,
@@ -432,9 +464,15 @@ export async function syncNow(): Promise<void> {
       }
     }
 
+    if (!syncDirtyState && remote.ciphertext && remote.iv) {
+      syncStatusState = "synced";
+      return;
+    }
+
     const { ciphertext, iv } = await encryptPayload(cfg, buildSyncPayload());
     const put = await putRemoteSnapshot(cfg, remote.version, ciphertext, iv);
     if (put.ok) {
+      syncDirtyState = false;
       syncConfigState = {
         ...cfg,
         version: put.version,
@@ -455,6 +493,10 @@ export async function syncNow(): Promise<void> {
   } finally {
     syncInFlight = false;
     notify();
+    if (syncQueuedState) {
+      syncQueuedState = false;
+      void syncNow();
+    }
   }
 }
 
@@ -1060,9 +1102,24 @@ export async function initStore(): Promise<void> {
       deferredPrompt = null;
       notify();
     });
+
+    const onWake = () => {
+      if (!syncConfigState) return;
+      ensureSyncSocket();
+      void syncNow();
+    };
+    window.addEventListener("online", onWake);
+    window.addEventListener("focus", onWake);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") onWake();
+    });
   }
 
-  persistAll();
+  if (autoAdded > 0) {
+    persistAll();
+  } else {
+    writeLocalStorageOnly();
+  }
   notify();
   if (autoAdded > 0) {
     showToast(

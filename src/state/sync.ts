@@ -334,6 +334,7 @@ export async function fetchRemoteSnapshot(
 ): Promise<RemoteSnapshot> {
   const res = await fetch(`${cfg.serverUrl}/v1/${APP_NAME}/${cfg.roomId}`, {
     method: "GET",
+    cache: "no-store",
     headers: { "X-Sync-Auth": cfg.authToken },
   });
   if (!res.ok) {
