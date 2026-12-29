@@ -48,7 +48,7 @@ function BankStatSheetBody(props: {
   onClose: () => void;
   onManageBanks: () => void;
 }) {
-  const [chartMode, setChartMode] = useState<BankChartMode>("pie");
+  const [chartMode, setChartMode] = useState<BankChartMode>("bar");
   const [activeId, setActiveId] = useState<string | null>(null);
 
   useEffect(() => {

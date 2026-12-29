@@ -45,3 +45,32 @@ export function formatCompactMoney(amount: number, currency: string): string {
   }
   return `${sign}${currency}${Math.round(abs)}`;
 }
+
+function fmtShort(val: number): string {
+  if (val >= 100) return String(Math.round(val));
+  if (val >= 10) return val.toFixed(1).replace(/\.0$/, "");
+  return val.toFixed(2).replace(/\.?0+$/, "");
+}
+
+export function formatLegendMoney(
+  amount: number,
+  currency: string,
+  privacy = false,
+  format: "full" | "intl" | "indian" = "full",
+): string {
+  if (format === "full" || privacy) {
+    return formatMoney(amount, currency, privacy);
+  }
+  const abs = Math.abs(amount);
+  const sign = amount < 0 ? "-" : "";
+  if (format === "indian") {
+    if (abs >= 10_000_000) return `${sign}${currency}${fmtShort(abs / 10_000_000)}Cr`;
+    if (abs >= 100_000) return `${sign}${currency}${fmtShort(abs / 100_000)}L`;
+    if (abs >= 1_000) return `${sign}${currency}${fmtShort(abs / 1_000)}K`;
+    return `${sign}${currency}${Math.round(abs)}`;
+  }
+  if (abs >= 1_000_000_000) return `${sign}${currency}${fmtShort(abs / 1_000_000_000)}B`;
+  if (abs >= 1_000_000) return `${sign}${currency}${fmtShort(abs / 1_000_000)}M`;
+  if (abs >= 1_000) return `${sign}${currency}${fmtShort(abs / 1_000)}K`;
+  return `${sign}${currency}${Math.round(abs)}`;
+}

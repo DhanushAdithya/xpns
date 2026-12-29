@@ -14,9 +14,13 @@ import {
   ymdToIdx,
 } from "../state/dates";
 import { EARNED_COLOR, PALETTE, SPENT_COLOR } from "../state/palette";
-import type { ChartFrequency, ChartVariant } from "../state/settings";
+import type {
+  AmountFormat,
+  ChartFrequency,
+  ChartVariant,
+} from "../state/settings";
 import type { Entry, FilterMode, Tag } from "../state/store";
-import { formatMoney, monthNames } from "../ui/i18n";
+import { formatLegendMoney, formatMoney, monthNames } from "../ui/i18n";
 
 type HeatMetric = "earned" | "spent" | "net";
 
@@ -50,6 +54,7 @@ export function MidChart(props: {
   filterMode: FilterMode;
   chartVariant: ChartVariant;
   chartFrequency: ChartFrequency;
+  amountFormat: AmountFormat;
   currency: string;
   privacy: boolean;
   onSelectMonth: (m: number) => void;
@@ -68,8 +73,7 @@ export function MidChart(props: {
   const activeHeat: HeatMetric = heatMetric ?? "net";
 
   const onToggleMetric = (metric: HeatMetric) => {
-    if (showMatrix && activeHeat === metric) {
-      setMatrixOpen(false);
+    if (heatMetric === metric) {
       setHeatMetric(null);
       return;
     }
@@ -393,60 +397,79 @@ export function MidChart(props: {
     >
       <div class="chart-head">
         {isAll ? (
-          <div class="chart-legend">
-            <button
-              type="button"
-              class={`chart-legend-item chart-legend-btn chart-metric-btn${showMatrix && activeHeat === "earned" ? " on" : ""}`}
-              aria-pressed={showMatrix && activeHeat === "earned"}
-              onClick={() => onToggleMetric("earned")}
-              title={
-                showMatrix && activeHeat === "earned"
-                  ? "Back to chart"
-                  : "Show earned heatmap"
-              }
-            >
-              <span class="dot" style={{ background: EARNED_COLOR }} />
-              <span class="chart-legend-label">Earned</span>
-              <b class="chart-legend-val">
-                {formatMoney(stats.totalEarned, props.currency, props.privacy)}
-              </b>
-            </button>
-            <button
-              type="button"
-              class={`chart-legend-item chart-legend-btn chart-metric-btn${showMatrix && activeHeat === "spent" ? " on" : ""}`}
-              aria-pressed={showMatrix && activeHeat === "spent"}
-              onClick={() => onToggleMetric("spent")}
-              title={
-                showMatrix && activeHeat === "spent"
-                  ? "Back to chart"
-                  : "Show spent heatmap"
-              }
-            >
-              <span class="dot" style={{ background: SPENT_COLOR }} />
-              <span class="chart-legend-label">Spent</span>
-              <b class="chart-legend-val">
-                {formatMoney(stats.totalSpent, props.currency, props.privacy)}
-              </b>
-            </button>
-            <button
-              type="button"
-              class={`chart-legend-item chart-legend-btn chart-metric-btn chart-net${showMatrix && activeHeat === "net" ? " on" : ""}`}
-              aria-pressed={showMatrix && activeHeat === "net"}
-              onClick={() => onToggleMetric("net")}
-              title={
-                showMatrix && activeHeat === "net"
-                  ? "Back to chart"
-                  : "Show net heatmap"
-              }
-            >
-              <span class="chart-legend-label">Net</span>
-              <b
-                class={`chart-legend-val${stats.totalNet >= 0 ? " pos" : " neg"}`}
+          <div class="chart-legend chart-legend-metrics">
+            {(heatMetric === null || heatMetric === "earned") && (
+              <button
+                type="button"
+                class={`chart-legend-item chart-legend-btn chart-metric-btn${heatMetric === "earned" ? " on" : ""}`}
+                aria-pressed={heatMetric === "earned"}
+                onClick={() => onToggleMetric("earned")}
+                title={
+                  heatMetric === "earned"
+                    ? "Show all"
+                    : "Show earned heatmap"
+                }
               >
-                {stats.totalNet >= 0 ? "+" : ""}
-                {formatMoney(stats.totalNet, props.currency, props.privacy)}
-              </b>
-            </button>
+                <span class="dot" style={{ background: EARNED_COLOR }} />
+                <span class="chart-legend-label">Earned</span>
+                <b class="chart-legend-val">
+                  {formatLegendMoney(
+                    stats.totalEarned,
+                    props.currency,
+                    props.privacy,
+                    props.amountFormat,
+                  )}
+                </b>
+              </button>
+            )}
+            {(heatMetric === null || heatMetric === "spent") && (
+              <button
+                type="button"
+                class={`chart-legend-item chart-legend-btn chart-metric-btn${heatMetric === "spent" ? " on" : ""}`}
+                aria-pressed={heatMetric === "spent"}
+                onClick={() => onToggleMetric("spent")}
+                title={
+                  heatMetric === "spent"
+                    ? "Show all"
+                    : "Show spent heatmap"
+                }
+              >
+                <span class="dot" style={{ background: SPENT_COLOR }} />
+                <span class="chart-legend-label">Spent</span>
+                <b class="chart-legend-val">
+                  {formatLegendMoney(
+                    stats.totalSpent,
+                    props.currency,
+                    props.privacy,
+                    props.amountFormat,
+                  )}
+                </b>
+              </button>
+            )}
+            {(heatMetric === null || heatMetric === "net") && (
+              <button
+                type="button"
+                class={`chart-legend-item chart-legend-btn chart-metric-btn chart-net${heatMetric === "net" ? " on" : ""}`}
+                aria-pressed={heatMetric === "net"}
+                onClick={() => onToggleMetric("net")}
+                title={
+                  heatMetric === "net" ? "Show all" : "Show net heatmap"
+                }
+              >
+                <span class="chart-legend-label">Net</span>
+                <b
+                  class={`chart-legend-val${stats.totalNet >= 0 ? " pos" : " neg"}`}
+                >
+                  {stats.totalNet >= 0 ? "+" : ""}
+                  {formatLegendMoney(
+                    stats.totalNet,
+                    props.currency,
+                    props.privacy,
+                    props.amountFormat,
+                  )}
+                </b>
+              </button>
+            )}
           </div>
         ) : (
           <div class="chart-legend">

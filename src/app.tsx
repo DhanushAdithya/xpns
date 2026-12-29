@@ -142,6 +142,7 @@ export function App() {
           filterMode={ui.filterMode}
           chartVariant={ui.settings.chartVariant}
           chartFrequency={ui.settings.chartFrequency}
+          amountFormat={ui.settings.amountFormat}
           currency={ui.settings.currency}
           privacy={ui.settings.privacy}
           onSelectMonth={ui.setMonth}

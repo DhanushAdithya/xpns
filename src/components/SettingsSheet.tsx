@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Dropdown } from "./Menu";
 import {
   CURRENCIES,
+  type AmountFormat,
   type ChartFrequency,
   type ChartVariant,
   type Settings,
@@ -296,6 +297,20 @@ export function SettingsSheet(props: {
               value={s.currency}
               options={CURRENCIES.map((c) => ({ v: c, label: c }))}
               onPick={(v) => props.onSet("currency", v)}
+            />
+          </div>
+
+          <div class="sh-row">
+            <span>Chart numbers</span>
+            <Seg
+              label="Chart number format"
+              value={s.amountFormat}
+              options={[
+                { v: "full", label: "Full" },
+                { v: "intl", label: "K/M/B" },
+                { v: "indian", label: "K/L/Cr" },
+              ]}
+              onPick={(v) => props.onSet("amountFormat", v as AmountFormat)}
             />
           </div>
 

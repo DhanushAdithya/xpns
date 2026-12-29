@@ -1,6 +1,7 @@
 export type ThemeName = "system" | "light" | "dark";
 export type ChartVariant = "mid" | "simple";
 export type ChartFrequency = "week" | "month" | "year";
+export type AmountFormat = "full" | "intl" | "indian";
 
 export const CURRENCIES = ["₹", "$", "€", "£", "¥"] as const;
 
@@ -9,6 +10,7 @@ export interface Settings {
   theme: ThemeName;
   chartVariant: ChartVariant;
   chartFrequency: ChartFrequency;
+  amountFormat: AmountFormat;
   defaultBankId: string | null;
   privacy: boolean;
   showAppSwitcher: boolean;
@@ -21,6 +23,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   chartVariant: "mid",
   chartFrequency: "month",
+  amountFormat: "full",
   defaultBankId: null,
   privacy: false,
   showAppSwitcher: true,
@@ -51,6 +54,12 @@ export function normalizeSettings(
       raw.chartFrequency === "year"
         ? raw.chartFrequency
         : DEFAULT_SETTINGS.chartFrequency,
+    amountFormat:
+      raw.amountFormat === "full" ||
+      raw.amountFormat === "intl" ||
+      raw.amountFormat === "indian"
+        ? raw.amountFormat
+        : DEFAULT_SETTINGS.amountFormat,
     defaultBankId:
       typeof raw.defaultBankId === "string" && raw.defaultBankId.length > 0
         ? raw.defaultBankId
