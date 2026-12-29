@@ -14,7 +14,13 @@ import {
   type Tag,
   type Template,
 } from "../state/store";
-import { formatMoney, monthNames, monthTitle } from "../ui/i18n";
+import type { AmountFormat } from "../state/settings";
+import {
+  formatLegendMoney,
+  formatMoney,
+  monthNames,
+  monthTitle,
+} from "../ui/i18n";
 
 function BankDropdown(props: {
   banks: BankAccount[];
@@ -228,6 +234,7 @@ export function EntryList(props: {
   filterMode: FilterMode;
   entries: Entry[];
   currency: string;
+  amountFormat: AmountFormat;
   privacy: boolean;
   onPrevMonth: () => void;
   onNextMonth: () => void;
@@ -1053,10 +1060,11 @@ export function EntryList(props: {
                     <span class="dot" style={{ background: EARNED_COLOR }} />
                     <span class="chart-legend-label">Earned</span>
                     <b class="chart-legend-val">
-                      {formatMoney(
+                      {formatLegendMoney(
                         totals.earned,
                         props.currency,
                         props.privacy,
+                        props.amountFormat,
                       )}
                     </b>
                   </span>
@@ -1064,14 +1072,24 @@ export function EntryList(props: {
                     <span class="dot" style={{ background: SPENT_COLOR }} />
                     <span class="chart-legend-label">Spent</span>
                     <b class="chart-legend-val">
-                      {formatMoney(totals.spent, props.currency, props.privacy)}
+                      {formatLegendMoney(
+                        totals.spent,
+                        props.currency,
+                        props.privacy,
+                        props.amountFormat,
+                      )}
                     </b>
                   </span>
                   <span class="chart-legend-item chart-net">
                     <span class="chart-legend-label">Net</span>
                     <b class={`chart-legend-val${net >= 0 ? " pos" : " neg"}`}>
                       {net >= 0 ? "+" : ""}
-                      {formatMoney(net, props.currency, props.privacy)}
+                      {formatLegendMoney(
+                        net,
+                        props.currency,
+                        props.privacy,
+                        props.amountFormat,
+                      )}
                     </b>
                   </span>
                 </>

@@ -164,6 +164,7 @@ export function App() {
           filterMode={ui.filterMode}
           entries={ui.entries}
           currency={ui.settings.currency}
+          amountFormat={ui.settings.amountFormat}
           privacy={ui.settings.privacy}
           onPrevMonth={ui.prevMonth}
           onNextMonth={ui.nextMonth}
