@@ -894,6 +894,25 @@ button:focus-visible,
   color: var(--text);
   background: var(--hover);
 }
+.xp-sync-del-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  transition:
+    color 0.1s,
+    border-color 0.1s,
+    background 0.1s;
+}
+.xp-sync-del-btn:hover {
+  color: var(--spent);
+  border-color: var(--spent);
+  background: rgba(239, 68, 68, 0.12);
+}
 .xp-sync-candidates {
   display: flex;
   flex-direction: column;

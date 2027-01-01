@@ -297,6 +297,7 @@ export function EntryList(props: {
   ) => void;
   onDeleteRecurring: (id: string) => void;
   onSyncRecurring: (year: number, month: number, ruleId?: string) => void;
+  onSkipRecurring: (ruleId: string, year: number, month: number) => void;
   onUpdateEntry: (
     id: string,
     patch: Partial<
@@ -1228,6 +1229,38 @@ export function EntryList(props: {
                               }
                             >
                               Match
+                            </button>
+                            <button
+                              type="button"
+                              class="xp-sync-del-btn"
+                              aria-label={`Skip ${label} for this month`}
+                              title="Skip for this month"
+                              onClick={() => {
+                                props.onSkipRecurring(
+                                  rule.id,
+                                  props.year,
+                                  props.month,
+                                );
+                                if (matchingRuleId === rule.id) {
+                                  setMatchingRuleId(null);
+                                }
+                                if (pendingRecurringCount <= 1) {
+                                  setSyncOpen(false);
+                                }
+                              }}
+                            >
+                              <svg
+                                width="12"
+                                height="12"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2.2"
+                                stroke-linecap="round"
+                                aria-hidden="true"
+                              >
+                                <path d="M6 6l12 12M18 6L6 18" />
+                              </svg>
                             </button>
                           </div>
                           {isMatching && (

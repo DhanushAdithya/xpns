@@ -176,6 +176,7 @@ export function App() {
           onUpdateRecurring={ui.updateRecurring}
           onDeleteRecurring={ui.deleteRecurring}
           onSyncRecurring={ui.syncRecurringForMonth}
+          onSkipRecurring={ui.skipRecurringForMonth}
           onUpdateEntry={ui.updateEntry}
           onBulkUpdateEntries={ui.bulkUpdateEntries}
           onMergeEntriesAsTransfer={ui.mergeEntriesAsTransfer}

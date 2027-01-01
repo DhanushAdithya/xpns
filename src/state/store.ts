@@ -68,6 +68,7 @@ export interface RecurringRule {
   bankId: string | null;
   toBankId: string | null;
   lastAppliedDate: string;
+  skippedPeriods?: string[];
 }
 
 export interface BankAccount {
@@ -799,6 +800,15 @@ function normalizeRecurring(
       parseDateKey(obj.lastAppliedDate)
         ? obj.lastAppliedDate
         : fallbackDate;
+    const skippedPeriods = Array.isArray(obj.skippedPeriods)
+      ? Array.from(
+          new Set(
+            obj.skippedPeriods.filter(
+              (p): p is string => typeof p === "string" && p.length > 0,
+            ),
+          ),
+        )
+      : undefined;
     out.push({
       id,
       frequency,
@@ -811,6 +821,9 @@ function normalizeRecurring(
       bankId,
       toBankId,
       lastAppliedDate,
+      ...(skippedPeriods && skippedPeriods.length > 0
+        ? { skippedPeriods }
+        : {}),
     });
   }
   return out;
@@ -876,6 +889,8 @@ export function getPendingRecurringForMonth(
   const out: { rule: RecurringRule; date: string }[] = [];
   for (const rule of recurring) {
     if (!isRuleDueInMonth(rule, month)) continue;
+    const period = recurringPeriodKey(rule, year, month);
+    if (rule.skippedPeriods?.includes(period)) continue;
     if (hasEntryForRecurringPeriod(entries, rule, year, month)) continue;
     const occDate = toDateKey(year, month, Math.min(rule.day, maxDay));
     out.push({ rule, date: occDate });
@@ -1752,6 +1767,43 @@ export const storeActions = {
         }
       },
     });
+  },
+  skipRecurringForMonth(ruleId: string, year: number, month: number): void {
+    const target = recurringState.find((r) => r.id === ruleId);
+    if (!target) return;
+    const period = recurringPeriodKey(target, year, month);
+    if (target.skippedPeriods?.includes(period)) return;
+    const prevSkipped = target.skippedPeriods
+      ? [...target.skippedPeriods]
+      : undefined;
+
+    recurringState = recurringState.map((r) =>
+      r.id === ruleId
+        ? { ...r, skippedPeriods: [...(r.skippedPeriods ?? []), period] }
+        : r,
+    );
+    triggerFeedback(settingsState, "off");
+    persistAll();
+    notify();
+
+    showToast(
+      `Skipped ${target.label ? `"${target.label}"` : "recurring entry"} for this month`,
+      {
+        label: "Undo",
+        onClick: () => {
+          recurringState = recurringState.map((r) => {
+            if (r.id !== ruleId) return r;
+            if (prevSkipped && prevSkipped.length > 0) {
+              return { ...r, skippedPeriods: prevSkipped };
+            }
+            const { skippedPeriods: _omit, ...rest } = r;
+            return rest;
+          });
+          persistAll();
+          notify();
+        },
+      },
+    );
   },
   syncRecurringForMonth(year: number, month: number, ruleId?: string): void {
     const allPending = getPendingRecurringForMonth(
