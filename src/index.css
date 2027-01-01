@@ -865,6 +865,18 @@ button:focus-visible,
   background: var(--cell-dim);
   border: 1px solid var(--line);
   font-size: 12.5px;
+  transition: background 0.1s;
+}
+.xp-sync-item:hover {
+  background: var(--hover);
+}
+.xp-sync-add-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
 }
 .xp-sync-match-btn {
   flex: none;

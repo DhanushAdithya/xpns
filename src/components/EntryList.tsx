@@ -296,7 +296,7 @@ export function EntryList(props: {
     >,
   ) => void;
   onDeleteRecurring: (id: string) => void;
-  onSyncRecurring: (year: number, month: number) => void;
+  onSyncRecurring: (year: number, month: number, ruleId?: string) => void;
   onUpdateEntry: (
     id: string,
     patch: Partial<
@@ -1177,25 +1177,47 @@ export function EntryList(props: {
                       return (
                         <div key={rule.id} class="xp-sync-item-wrap">
                           <div class="xp-sync-item">
-                            <span class="dot" style={{ background: recDot }} />
-                            <div class="xp-sync-item-main">
-                              <span class="xp-sync-item-name">{label}</span>
-                              <span class="xp-sync-item-date">{date}</span>
-                            </div>
-                            <span
-                              class={`xp-tpl-amt ${rule.kind === "transfer" ? "xfer" : rule.kind === "income" ? "pos" : "neg"}`}
+                            <button
+                              type="button"
+                              class="xp-sync-add-btn"
+                              title={`Add ${label} (${date})`}
+                              onClick={() => {
+                                props.onSyncRecurring(
+                                  props.year,
+                                  props.month,
+                                  rule.id,
+                                );
+                                if (matchingRuleId === rule.id) {
+                                  setMatchingRuleId(null);
+                                }
+                                if (pendingRecurringCount <= 1) {
+                                  setSyncOpen(false);
+                                }
+                              }}
                             >
-                              {rule.kind === "transfer"
-                                ? "⇄ "
-                                : rule.kind === "income"
-                                  ? "+"
-                                  : "-"}
-                              {formatMoney(
-                                rule.amount,
-                                props.currency,
-                                props.privacy,
-                              )}
-                            </span>
+                              <span
+                                class="dot"
+                                style={{ background: recDot }}
+                              />
+                              <span class="xp-sync-item-main">
+                                <span class="xp-sync-item-name">{label}</span>
+                                <span class="xp-sync-item-date">{date}</span>
+                              </span>
+                              <span
+                                class={`xp-tpl-amt ${rule.kind === "transfer" ? "xfer" : rule.kind === "income" ? "pos" : "neg"}`}
+                              >
+                                {rule.kind === "transfer"
+                                  ? "⇄ "
+                                  : rule.kind === "income"
+                                    ? "+"
+                                    : "-"}
+                                {formatMoney(
+                                  rule.amount,
+                                  props.currency,
+                                  props.privacy,
+                                )}
+                              </span>
+                            </button>
                             <button
                               type="button"
                               class={`xp-sync-match-btn${isMatching ? " on" : ""}`}

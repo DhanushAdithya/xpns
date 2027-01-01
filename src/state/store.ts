@@ -1753,13 +1753,16 @@ export const storeActions = {
       },
     });
   },
-  syncRecurringForMonth(year: number, month: number): void {
-    const pending = getPendingRecurringForMonth(
+  syncRecurringForMonth(year: number, month: number, ruleId?: string): void {
+    const allPending = getPendingRecurringForMonth(
       recurringState,
       entriesState,
       year,
       month,
     );
+    const pending = ruleId
+      ? allPending.filter((p) => p.rule.id === ruleId)
+      : allPending;
     if (pending.length === 0) {
       showToast("All recurring entries already synced");
       return;
