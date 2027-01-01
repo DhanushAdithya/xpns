@@ -64,13 +64,16 @@ export function formatLegendMoney(
   const abs = Math.abs(amount);
   const sign = amount < 0 ? "-" : "";
   if (format === "indian") {
-    if (abs >= 10_000_000) return `${sign}${currency}${fmtShort(abs / 10_000_000)}Cr`;
+    if (abs >= 10_000_000)
+      return `${sign}${currency}${fmtShort(abs / 10_000_000)}Cr`;
     if (abs >= 100_000) return `${sign}${currency}${fmtShort(abs / 100_000)}L`;
     if (abs >= 1_000) return `${sign}${currency}${fmtShort(abs / 1_000)}K`;
     return `${sign}${currency}${Math.round(abs)}`;
   }
-  if (abs >= 1_000_000_000) return `${sign}${currency}${fmtShort(abs / 1_000_000_000)}B`;
-  if (abs >= 1_000_000) return `${sign}${currency}${fmtShort(abs / 1_000_000)}M`;
+  if (abs >= 1_000_000_000)
+    return `${sign}${currency}${fmtShort(abs / 1_000_000_000)}B`;
+  if (abs >= 1_000_000)
+    return `${sign}${currency}${fmtShort(abs / 1_000_000)}M`;
   if (abs >= 1_000) return `${sign}${currency}${fmtShort(abs / 1_000)}K`;
   return `${sign}${currency}${Math.round(abs)}`;
 }

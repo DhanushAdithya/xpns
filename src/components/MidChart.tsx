@@ -270,12 +270,12 @@ export function MidChart(props: {
   }, [props.tags, props.selectedTagIds, hasTagFilter, stats.tagTotals]);
 
   const svgW = 688;
-  const svgH = 164;
-  const padTop = 10;
-  const padBottom = 22;
+  const svgH = 128;
+  const padTop = 6;
+  const padBottom = 6;
   const plotH = svgH - padTop - padBottom;
-  const midY = padTop + plotH / 2;
-  const halfH = plotH / 2 - 4;
+  const midY = svgH / 2;
+  const halfH = plotH / 2 - 2;
   const count = Math.max(1, stats.buckets.length);
   const colW = svgW / count;
   const barW = Math.max(3, Math.min(28, colW * 0.62));
@@ -358,12 +358,7 @@ export function MidChart(props: {
     }
 
     return { earnedByDay, spentByDay, maxEarned, maxSpent, maxAbsNet };
-  }, [
-    props.entries,
-    props.year,
-    hasTagFilter,
-    props.selectedTagIds,
-  ]);
+  }, [props.entries, props.year, hasTagFilter, props.selectedTagIds]);
 
   const layout = useMemo(() => matrixLayout(props.year, 0), [props.year]);
   const monthLabels = useMemo(
@@ -405,9 +400,7 @@ export function MidChart(props: {
                 aria-pressed={heatMetric === "earned"}
                 onClick={() => onToggleMetric("earned")}
                 title={
-                  heatMetric === "earned"
-                    ? "Show all"
-                    : "Show earned heatmap"
+                  heatMetric === "earned" ? "Show all" : "Show earned heatmap"
                 }
               >
                 <span class="dot" style={{ background: EARNED_COLOR }} />
@@ -429,9 +422,7 @@ export function MidChart(props: {
                 aria-pressed={heatMetric === "spent"}
                 onClick={() => onToggleMetric("spent")}
                 title={
-                  heatMetric === "spent"
-                    ? "Show all"
-                    : "Show spent heatmap"
+                  heatMetric === "spent" ? "Show all" : "Show spent heatmap"
                 }
               >
                 <span class="dot" style={{ background: SPENT_COLOR }} />
@@ -452,9 +443,7 @@ export function MidChart(props: {
                 class={`chart-legend-item chart-legend-btn chart-metric-btn chart-net${heatMetric === "net" ? " on" : ""}`}
                 aria-pressed={heatMetric === "net"}
                 onClick={() => onToggleMetric("net")}
-                title={
-                  heatMetric === "net" ? "Show all" : "Show net heatmap"
-                }
+                title={heatMetric === "net" ? "Show all" : "Show net heatmap"}
               >
                 <span class="chart-legend-label">Net</span>
                 <b
@@ -553,527 +542,512 @@ export function MidChart(props: {
         </button>
       </div>
 
-      {showMatrix ? (
-        <div
-          class="chart-matrix-wrap"
-          style={{ "--heat-color": heatColor } as Record<string, string>}
-        >
-          <div class="chart-mx-scroll">
-            <div
-              class="mx"
-              style={{
-                gridTemplateColumns: `14px repeat(${layout.colCount}, var(--mx))`,
-                gridTemplateRows: `12px repeat(${layout.rows.length}, var(--mx))`,
-              }}
-            >
-              {monthLabels.map((l) => (
-                <button
-                  key={`m${l.m}`}
-                  type="button"
-                  class={`mx-lab${l.m === props.month ? " on" : ""}`}
-                  style={{ gridColumn: `${l.col + 2} / span 2`, gridRow: 1 }}
-                  aria-label={`Jump to ${monthsShort[l.m]} ${props.year}`}
-                  onClick={() => props.onSelectMonth(l.m)}
-                >
-                  {monthsShort[l.m]}
-                </button>
-              ))}
-              {layout.rows.map((wd, i) => (
-                <span key={`w${wd}`} class="mx-wd" style={{ gridRow: i + 2 }}>
-                  {wdNames[wd]}
-                </span>
-              ))}
-              {Array.from({ length: daysInYear(props.year) }, (_, idx) => {
-                const wd = weekdayOf(props.year, idx);
-                const row = layout.rowOf(wd);
-                const col = layout.colOf(idx);
-                const m = monthOfYear(props.year, idx);
-                const d = dayOfMonth(props.year, idx);
-                const key = toDateKey(props.year, m, d);
-                const earned = matrixData.earnedByDay.get(key) ?? 0;
-                const spent = matrixData.spentByDay.get(key) ?? 0;
-                const net = earned - spent;
-                const val =
-                  activeHeat === "earned"
-                    ? earned
-                    : activeHeat === "spent"
-                      ? spent
-                      : Math.abs(net);
-                const maxVal =
-                  activeHeat === "earned"
-                    ? matrixData.maxEarned
-                    : activeHeat === "spent"
-                      ? matrixData.maxSpent
-                      : matrixData.maxAbsNet;
-                const level = heatLevel(val, maxVal);
-                const isToday =
-                  props.year === today.y && m === today.m && d === today.d;
-                const isFuture =
-                  props.year > today.y ||
-                  (props.year === today.y &&
-                    (m > today.m || (m === today.m && d > today.d)));
-                const metricText =
-                  activeHeat === "earned"
-                    ? `Earned ${formatMoney(earned, props.currency, props.privacy)}`
-                    : activeHeat === "spent"
-                      ? `Spent ${formatMoney(spent, props.currency, props.privacy)}`
-                      : `Net ${net >= 0 ? "+" : ""}${formatMoney(net, props.currency, props.privacy)}`;
-                const label =
-                  val > 0
-                    ? `${monthsShort[m]} ${d}, ${props.year}: ${metricText}`
-                    : `${monthsShort[m]} ${d}, ${props.year}`;
-
-                return (
+      <div class="chart-body">
+        {showMatrix ? (
+          <div
+            class="chart-matrix-wrap"
+            style={{ "--heat-color": heatColor } as Record<string, string>}
+          >
+            <div class="chart-mx-scroll">
+              <div
+                class="mx"
+                style={{
+                  gridTemplateColumns: `14px repeat(${layout.colCount}, var(--mx))`,
+                  gridTemplateRows: `12px repeat(${layout.rows.length}, var(--mx))`,
+                }}
+              >
+                {monthLabels.map((l) => (
                   <button
-                    key={idx}
+                    key={`m${l.m}`}
                     type="button"
-                    class={`mx-cell${level > 0 ? ` lv${level}` : ""}${isFuture ? " f" : ""}${isToday ? " t" : ""}${m === props.month ? " cur-m" : ""}`}
-                    style={{ gridColumn: col + 1, gridRow: row + 1 }}
-                    aria-label={label}
-                    title={label}
-                    onClick={() => props.onSelectMonth(m)}
-                  />
-                );
-              })}
+                    class={`mx-lab${l.m === props.month ? " on" : ""}`}
+                    style={{ gridColumn: `${l.col + 2} / span 2`, gridRow: 1 }}
+                    aria-label={`Jump to ${monthsShort[l.m]} ${props.year}`}
+                    onClick={() => props.onSelectMonth(l.m)}
+                  >
+                    {monthsShort[l.m]}
+                  </button>
+                ))}
+                {layout.rows.map((wd, i) => (
+                  <span key={`w${wd}`} class="mx-wd" style={{ gridRow: i + 2 }}>
+                    {wdNames[wd]}
+                  </span>
+                ))}
+                {Array.from({ length: daysInYear(props.year) }, (_, idx) => {
+                  const wd = weekdayOf(props.year, idx);
+                  const row = layout.rowOf(wd);
+                  const col = layout.colOf(idx);
+                  const m = monthOfYear(props.year, idx);
+                  const d = dayOfMonth(props.year, idx);
+                  const key = toDateKey(props.year, m, d);
+                  const earned = matrixData.earnedByDay.get(key) ?? 0;
+                  const spent = matrixData.spentByDay.get(key) ?? 0;
+                  const net = earned - spent;
+                  const val =
+                    activeHeat === "earned"
+                      ? earned
+                      : activeHeat === "spent"
+                        ? spent
+                        : Math.abs(net);
+                  const maxVal =
+                    activeHeat === "earned"
+                      ? matrixData.maxEarned
+                      : activeHeat === "spent"
+                        ? matrixData.maxSpent
+                        : matrixData.maxAbsNet;
+                  const level = heatLevel(val, maxVal);
+                  const isToday =
+                    props.year === today.y && m === today.m && d === today.d;
+                  const isFuture =
+                    props.year > today.y ||
+                    (props.year === today.y &&
+                      (m > today.m || (m === today.m && d > today.d)));
+                  const metricText =
+                    activeHeat === "earned"
+                      ? `Earned ${formatMoney(earned, props.currency, props.privacy)}`
+                      : activeHeat === "spent"
+                        ? `Spent ${formatMoney(spent, props.currency, props.privacy)}`
+                        : `Net ${net >= 0 ? "+" : ""}${formatMoney(net, props.currency, props.privacy)}`;
+                  const label =
+                    val > 0
+                      ? `${monthsShort[m]} ${d}, ${props.year}: ${metricText}`
+                      : `${monthsShort[m]} ${d}, ${props.year}`;
+
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      class={`mx-cell${level > 0 ? ` lv${level}` : ""}${isFuture ? " f" : ""}${isToday ? " t" : ""}${m === props.month ? " cur-m" : ""}`}
+                      style={{ gridColumn: col + 1, gridRow: row + 1 }}
+                      aria-label={label}
+                      title={label}
+                      onClick={() => props.onSelectMonth(m)}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+            <div class="mx-legend" aria-hidden="true">
+              <span>Less</span>
+              <span class="mx-leg-cell" />
+              <span class="mx-leg-cell lv1" />
+              <span class="mx-leg-cell lv2" />
+              <span class="mx-leg-cell lv3" />
+              <span class="mx-leg-cell lv4" />
+              <span>More</span>
             </div>
           </div>
-          <div class="mx-legend" aria-hidden="true">
-            <span>Less</span>
-            <span class="mx-leg-cell" />
-            <span class="mx-leg-cell lv1" />
-            <span class="mx-leg-cell lv2" />
-            <span class="mx-leg-cell lv3" />
-            <span class="mx-leg-cell lv4" />
-            <span>More</span>
-          </div>
-        </div>
-      ) : (
-        <svg
-        class="chart-svg"
-        viewBox={`0 0 ${svgW} ${svgH}`}
-        role="img"
-        aria-label={`${freqPeriodLabel} ${isSimple ? "line" : "cashflow"} chart`}
-      >
-        {isSimple ? (
-          <>
-            <defs>
-              {isAll ? (
-                <>
-                  <clipPath id="xpnsClip-pos">
-                    <rect x="0" y="0" width={svgW} height={zeroY} />
-                  </clipPath>
-                  <clipPath id="xpnsClip-neg">
-                    <rect
-                      x="0"
-                      y={zeroY}
-                      width={svgW}
-                      height={Math.max(0, svgH - zeroY)}
-                    />
-                  </clipPath>
-                  <linearGradient id="xpnsGrad-pos" x1="0" y1="0" x2="0" y2="1">
-                    <stop
-                      offset="0%"
-                      stop-color={EARNED_COLOR}
-                      stop-opacity="0.32"
-                    />
-                    <stop
-                      offset="100%"
-                      stop-color={EARNED_COLOR}
-                      stop-opacity="0.02"
-                    />
-                  </linearGradient>
-                  <linearGradient id="xpnsGrad-neg" x1="0" y1="1" x2="0" y2="0">
-                    <stop
-                      offset="0%"
-                      stop-color={SPENT_COLOR}
-                      stop-opacity="0.32"
-                    />
-                    <stop
-                      offset="100%"
-                      stop-color={SPENT_COLOR}
-                      stop-opacity="0.02"
-                    />
-                  </linearGradient>
-                </>
-              ) : (
-                tagSeries.map((s) => (
-                  <linearGradient
-                    id={`xpnsGrad-${s.id ?? "none"}`}
-                    key={String(s.id)}
-                    x1="0"
-                    y1="0"
-                    x2="0"
-                    y2="1"
-                  >
-                    <stop
-                      offset="0%"
-                      stop-color={s.color}
-                      stop-opacity={tagSeries.length > 1 ? "0.2" : "0.32"}
-                    />
-                    <stop
-                      offset="100%"
-                      stop-color={s.color}
-                      stop-opacity="0.02"
-                    />
-                  </linearGradient>
-                ))
-              )}
-            </defs>
-
-            <line
-              x1="0"
-              y1={padTop + 6}
-              x2={svgW}
-              y2={padTop + 6}
-              stroke="var(--line)"
-              stroke-width="1"
-              stroke-dasharray="3,3"
-            />
-            <line
-              x1="0"
-              y1={padTop + (plotH - 12) / 2 + 6}
-              x2={svgW}
-              y2={padTop + (plotH - 12) / 2 + 6}
-              stroke="var(--line)"
-              stroke-width="1"
-              stroke-dasharray="3,3"
-            />
-            <line
-              x1="0"
-              y1={zeroY}
-              x2={svgW}
-              y2={zeroY}
-              stroke="var(--line)"
-              stroke-width="1"
-            />
-
-            {isAll ? (
-              <>
-                <g clip-path="url(#xpnsClip-pos)">
-                  {allAreaPath && (
-                    <path d={allAreaPath} fill="url(#xpnsGrad-pos)" />
-                  )}
-                  <path
-                    d={allLinePath}
-                    fill="none"
-                    stroke={EARNED_COLOR}
-                    stroke-width="2.2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                </g>
-                <g clip-path="url(#xpnsClip-neg)">
-                  {allAreaPath && (
-                    <path d={allAreaPath} fill="url(#xpnsGrad-neg)" />
-                  )}
-                  <path
-                    d={allLinePath}
-                    fill="none"
-                    stroke={SPENT_COLOR}
-                    stroke-width="2.2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                </g>
-              </>
-            ) : (
-              tagSeries.map((s) => {
-                const coords = stats.buckets.map((b, i) => ({
-                  x: i * colW + colW / 2,
-                  y: yOf(b.byTag.get(s.id) ?? 0),
-                }));
-                const lp = buildLinePath(coords);
-                const ap = buildAreaPath(coords, zeroY);
-                return (
-                  <g key={String(s.id)}>
-                    {ap && (
-                      <path d={ap} fill={`url(#xpnsGrad-${s.id ?? "none"})`} />
-                    )}
-                    <path
-                      d={lp}
-                      fill="none"
-                      stroke={s.color}
-                      stroke-width="2.2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-                  </g>
-                );
-              })
-            )}
-
-            {stats.buckets.map((b, i) => {
-              const val = lineVals[i];
-              const cx = i * colW + colW / 2;
-              const cy = yOf(val);
-              const ptColor =
-                val > 0 ? EARNED_COLOR : val < 0 ? SPENT_COLOR : "var(--muted)";
-              const dotR =
-                props.chartFrequency === "week"
-                  ? b.active
-                    ? 2.8
-                    : 2
-                  : b.active
-                    ? 4
-                    : 3;
-
-              const tagTooltip = !isAll
-                ? tagSeries
-                    .map((s) => {
-                      const amt = b.byTag.get(s.id) ?? 0;
-                      return amt !== 0
-                        ? `${s.name}: ${amt > 0 ? "+" : ""}${formatMoney(amt, props.currency, props.privacy)}`
-                        : null;
-                    })
-                    .filter(Boolean)
-                    .join(", ")
-                : "";
-
-              return (
-                <g
-                  key={b.key}
-                  class={`chart-col${b.active ? " on" : ""}`}
-                  onClick={b.onSelect}
-                >
-                  <title>
-                    {isAll
-                      ? `${b.fullLabel} — Saved: ${val >= 0 ? "+" : ""}${formatMoney(val, props.currency, props.privacy)} (Earned ${formatMoney(b.earned, props.currency, props.privacy)}, Spent ${formatMoney(b.spent, props.currency, props.privacy)})`
-                      : `${b.fullLabel} — ${tagTooltip || "No activity"}`}
-                  </title>
-                  <rect
-                    x={i * colW + 1}
-                    y={padTop}
-                    width={Math.max(1, colW - 2)}
-                    height={plotH}
-                    fill={b.active ? "var(--hover)" : "transparent"}
-                  />
-                  {isAll ? (
-                    <circle cx={cx} cy={cy} r={dotR} fill={ptColor} />
-                  ) : (
-                    tagSeries.map((s) => {
-                      const tv = b.byTag.get(s.id) ?? 0;
-                      if (tv === 0) return null;
-                      return (
-                        <circle
-                          key={String(s.id)}
-                          cx={cx}
-                          cy={yOf(tv)}
-                          r={dotR}
-                          fill={s.color}
-                        />
-                      );
-                    })
-                  )}
-                  {b.label && (
-                    <text
-                      x={cx}
-                      y={svgH - 5}
-                      text-anchor="middle"
-                      fill={b.active ? "var(--text)" : "var(--muted)"}
-                      font-size="10.5"
-                      font-weight={b.active ? "700" : "600"}
-                      font-family="system-ui, -apple-system, sans-serif"
-                    >
-                      {b.label}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
-          </>
-        ) : isAll ? (
-          <>
-            <line
-              x1="0"
-              y1={midY}
-              x2={svgW}
-              y2={midY}
-              stroke="var(--line)"
-              stroke-width="1.5"
-            />
-            {stats.buckets.map((b, i) => {
-              const eH =
-                b.earned > 0
-                  ? Math.max(3, (b.earned / stats.maxVal) * halfH)
-                  : 0;
-              const sH =
-                b.spent > 0 ? Math.max(3, (b.spent / stats.maxVal) * halfH) : 0;
-              const x = i * colW + (colW - barW) / 2;
-
-              return (
-                <g
-                  key={b.key}
-                  class={`chart-col${b.active ? " on" : ""}`}
-                  onClick={b.onSelect}
-                >
-                  <title>{`${b.fullLabel} — Earned: ${formatMoney(b.earned, props.currency, props.privacy)}, Spent: ${formatMoney(b.spent, props.currency, props.privacy)}`}</title>
-                  <rect
-                    x={i * colW + 1}
-                    y={padTop}
-                    width={Math.max(1, colW - 2)}
-                    height={plotH}
-                    fill={b.active ? "var(--hover)" : "transparent"}
-                  />
-                  {eH > 0 ? (
-                    <rect
-                      x={x}
-                      y={midY - eH}
-                      width={barW}
-                      height={eH}
-                      fill={EARNED_COLOR}
-                    />
-                  ) : (
-                    <rect
-                      x={x}
-                      y={midY - 2}
-                      width={barW}
-                      height={2}
-                      fill="var(--cell)"
-                    />
-                  )}
-                  {sH > 0 ? (
-                    <rect
-                      x={x}
-                      y={midY + 1}
-                      width={barW}
-                      height={sH}
-                      fill={SPENT_COLOR}
-                    />
-                  ) : (
-                    <rect
-                      x={x}
-                      y={midY + 1}
-                      width={barW}
-                      height={2}
-                      fill="var(--cell)"
-                    />
-                  )}
-                  {b.label && (
-                    <text
-                      x={i * colW + colW / 2}
-                      y={svgH - 5}
-                      text-anchor="middle"
-                      fill={b.active ? "var(--text)" : "var(--muted)"}
-                      font-size="10.5"
-                      font-weight={b.active ? "700" : "600"}
-                      font-family="system-ui, -apple-system, sans-serif"
-                    >
-                      {b.label}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
-          </>
         ) : (
-          <>
-            <line
-              x1="0"
-              y1={padTop + plotH}
-              x2={svgW}
-              y2={padTop + plotH}
-              stroke="var(--line)"
-              stroke-width="1.5"
-            />
-            {stats.buckets.map((b, i) => {
-              const fullH = plotH - 6;
-              const activeTags = tagSeries
-                .map((s) => ({
-                  key: String(s.id),
-                  amt: b.byTag.get(s.id) ?? 0,
-                  color: s.color,
-                }))
-                .filter((s) => s.amt !== 0)
-                .sort((a, c) => Math.abs(c.amt) - Math.abs(a.amt));
+          <div
+            class="chart-stage"
+            role="img"
+            aria-label={`${freqPeriodLabel} ${isSimple ? "line" : "cashflow"} chart`}
+          >
+            <div class="chart-plot">
+              <svg
+                class="chart-plot-svg"
+                viewBox={`0 0 ${svgW} ${svgH}`}
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                {isSimple ? (
+                  <>
+                    <defs>
+                      {isAll ? (
+                        <>
+                          <clipPath id="xpnsClip-pos">
+                            <rect x="0" y="0" width={svgW} height={zeroY} />
+                          </clipPath>
+                          <clipPath id="xpnsClip-neg">
+                            <rect
+                              x="0"
+                              y={zeroY}
+                              width={svgW}
+                              height={Math.max(0, svgH - zeroY)}
+                            />
+                          </clipPath>
+                          <linearGradient
+                            id="xpnsGrad-pos"
+                            x1="0"
+                            y1="0"
+                            x2="0"
+                            y2="1"
+                          >
+                            <stop
+                              offset="0%"
+                              stop-color={EARNED_COLOR}
+                              stop-opacity="0.32"
+                            />
+                            <stop
+                              offset="100%"
+                              stop-color={EARNED_COLOR}
+                              stop-opacity="0.02"
+                            />
+                          </linearGradient>
+                          <linearGradient
+                            id="xpnsGrad-neg"
+                            x1="0"
+                            y1="1"
+                            x2="0"
+                            y2="0"
+                          >
+                            <stop
+                              offset="0%"
+                              stop-color={SPENT_COLOR}
+                              stop-opacity="0.32"
+                            />
+                            <stop
+                              offset="100%"
+                              stop-color={SPENT_COLOR}
+                              stop-opacity="0.02"
+                            />
+                          </linearGradient>
+                        </>
+                      ) : (
+                        tagSeries.map((s) => (
+                          <linearGradient
+                            id={`xpnsGrad-${s.id ?? "none"}`}
+                            key={String(s.id)}
+                            x1="0"
+                            y1="0"
+                            x2="0"
+                            y2="1"
+                          >
+                            <stop
+                              offset="0%"
+                              stop-color={s.color}
+                              stop-opacity={
+                                tagSeries.length > 1 ? "0.2" : "0.32"
+                              }
+                            />
+                            <stop
+                              offset="100%"
+                              stop-color={s.color}
+                              stop-opacity="0.02"
+                            />
+                          </linearGradient>
+                        ))
+                      )}
+                    </defs>
 
-              const n = activeTags.length;
-              const segW =
-                n <= 1
-                  ? barW
-                  : Math.max(
-                      2.5,
-                      Math.min(
-                        barW * 0.78,
-                        (colW * 0.84) / (1 + (n - 1) * 0.62),
-                      ),
-                    );
-              const step = segW * 0.62;
-              const groupW = n <= 1 ? barW : segW + (n - 1) * step;
-              const startX = i * colW + (colW - groupW) / 2;
-
-              const tipParts = tagSeries
-                .map((s) => {
-                  const amt = b.byTag.get(s.id) ?? 0;
-                  return amt !== 0
-                    ? `${s.name}: ${amt > 0 ? "+" : ""}${formatMoney(amt, props.currency, props.privacy)}`
-                    : null;
-                })
-                .filter(Boolean);
-
-              return (
-                <g
-                  key={b.key}
-                  class={`chart-col${b.active ? " on" : ""}`}
-                  onClick={b.onSelect}
-                >
-                  <title>
-                    {`${b.fullLabel} — ${tipParts.length ? tipParts.join(", ") : "No activity"}`}
-                  </title>
-                  <rect
-                    x={i * colW + 1}
-                    y={padTop}
-                    width={Math.max(1, colW - 2)}
-                    height={plotH}
-                    fill={b.active ? "var(--hover)" : "transparent"}
-                  />
-                  {n > 0 ? (
-                    activeTags.map((seg, k) => {
-                      const h = Math.max(
-                        3,
-                        (Math.abs(seg.amt) / tagBounds.maxAbs) * fullH,
-                      );
-                      return (
-                        <rect
-                          key={seg.key}
-                          x={startX + k * step}
-                          y={padTop + plotH - h}
-                          width={segW}
-                          height={h}
-                          fill={seg.color}
-                          stroke={n > 1 ? "var(--surface)" : undefined}
-                          stroke-width={n > 1 ? "1" : undefined}
-                        />
-                      );
-                    })
-                  ) : (
-                    <rect
-                      x={i * colW + (colW - barW) / 2}
-                      y={padTop + plotH - 2}
-                      width={barW}
-                      height={2}
-                      fill="var(--cell)"
+                    <line
+                      x1="0"
+                      y1={padTop + 6}
+                      x2={svgW}
+                      y2={padTop + 6}
+                      stroke="var(--line)"
+                      stroke-width="1"
+                      stroke-dasharray="3,3"
+                      vector-effect="non-scaling-stroke"
                     />
-                  )}
-                  {b.label && (
-                    <text
-                      x={i * colW + colW / 2}
-                      y={svgH - 5}
-                      text-anchor="middle"
-                      fill={b.active ? "var(--text)" : "var(--muted)"}
-                      font-size="10.5"
-                      font-weight={b.active ? "700" : "600"}
-                      font-family="system-ui, -apple-system, sans-serif"
+                    <line
+                      x1="0"
+                      y1={padTop + (plotH - 12) / 2 + 6}
+                      x2={svgW}
+                      y2={padTop + (plotH - 12) / 2 + 6}
+                      stroke="var(--line)"
+                      stroke-width="1"
+                      stroke-dasharray="3,3"
+                      vector-effect="non-scaling-stroke"
+                    />
+                    <line
+                      x1="0"
+                      y1={zeroY}
+                      x2={svgW}
+                      y2={zeroY}
+                      stroke="var(--line)"
+                      stroke-width="1"
+                      vector-effect="non-scaling-stroke"
+                    />
+
+                    {isAll ? (
+                      <>
+                        <g clip-path="url(#xpnsClip-pos)">
+                          {allAreaPath && (
+                            <path d={allAreaPath} fill="url(#xpnsGrad-pos)" />
+                          )}
+                          <path
+                            d={allLinePath}
+                            fill="none"
+                            stroke={EARNED_COLOR}
+                            stroke-width="2.2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            vector-effect="non-scaling-stroke"
+                          />
+                        </g>
+                        <g clip-path="url(#xpnsClip-neg)">
+                          {allAreaPath && (
+                            <path d={allAreaPath} fill="url(#xpnsGrad-neg)" />
+                          )}
+                          <path
+                            d={allLinePath}
+                            fill="none"
+                            stroke={SPENT_COLOR}
+                            stroke-width="2.2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            vector-effect="non-scaling-stroke"
+                          />
+                        </g>
+                      </>
+                    ) : (
+                      tagSeries.map((s) => {
+                        const coords = stats.buckets.map((b, i) => ({
+                          x: i * colW + colW / 2,
+                          y: yOf(b.byTag.get(s.id) ?? 0),
+                        }));
+                        const lp = buildLinePath(coords);
+                        const ap = buildAreaPath(coords, zeroY);
+                        return (
+                          <g key={String(s.id)}>
+                            {ap && (
+                              <path
+                                d={ap}
+                                fill={`url(#xpnsGrad-${s.id ?? "none"})`}
+                              />
+                            )}
+                            <path
+                              d={lp}
+                              fill="none"
+                              stroke={s.color}
+                              stroke-width="2.2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              vector-effect="non-scaling-stroke"
+                            />
+                          </g>
+                        );
+                      })
+                    )}
+                  </>
+                ) : isAll ? (
+                  <>
+                    <line
+                      x1="0"
+                      y1={midY}
+                      x2={svgW}
+                      y2={midY}
+                      stroke="var(--line)"
+                      stroke-width="1.5"
+                      vector-effect="non-scaling-stroke"
+                    />
+                    {stats.buckets.map((b, i) => {
+                      const eH =
+                        b.earned > 0
+                          ? Math.max(3, (b.earned / stats.maxVal) * halfH)
+                          : 0;
+                      const sH =
+                        b.spent > 0
+                          ? Math.max(3, (b.spent / stats.maxVal) * halfH)
+                          : 0;
+                      const x = i * colW + (colW - barW) / 2;
+
+                      return (
+                        <g key={b.key}>
+                          {eH > 0 ? (
+                            <rect
+                              x={x}
+                              y={midY - eH}
+                              width={barW}
+                              height={eH}
+                              fill={EARNED_COLOR}
+                            />
+                          ) : (
+                            <rect
+                              x={x}
+                              y={midY - 2}
+                              width={barW}
+                              height={2}
+                              fill="var(--cell)"
+                            />
+                          )}
+                          {sH > 0 ? (
+                            <rect
+                              x={x}
+                              y={midY + 1}
+                              width={barW}
+                              height={sH}
+                              fill={SPENT_COLOR}
+                            />
+                          ) : (
+                            <rect
+                              x={x}
+                              y={midY + 1}
+                              width={barW}
+                              height={2}
+                              fill="var(--cell)"
+                            />
+                          )}
+                        </g>
+                      );
+                    })}
+                  </>
+                ) : (
+                  <>
+                    <line
+                      x1="0"
+                      y1={padTop + plotH}
+                      x2={svgW}
+                      y2={padTop + plotH}
+                      stroke="var(--line)"
+                      stroke-width="1.5"
+                      vector-effect="non-scaling-stroke"
+                    />
+                    {stats.buckets.map((b, i) => {
+                      const fullH = plotH - 4;
+                      const activeTags = tagSeries
+                        .map((s) => ({
+                          key: String(s.id),
+                          amt: b.byTag.get(s.id) ?? 0,
+                          color: s.color,
+                        }))
+                        .filter((s) => s.amt !== 0)
+                        .sort((a, c) => Math.abs(c.amt) - Math.abs(a.amt));
+
+                      const n = activeTags.length;
+                      const segW =
+                        n <= 1
+                          ? barW
+                          : Math.max(
+                              2.5,
+                              Math.min(
+                                barW * 0.78,
+                                (colW * 0.84) / (1 + (n - 1) * 0.62),
+                              ),
+                            );
+                      const step = segW * 0.62;
+                      const groupW = n <= 1 ? barW : segW + (n - 1) * step;
+                      const startX = i * colW + (colW - groupW) / 2;
+
+                      return (
+                        <g key={b.key}>
+                          {n > 0 ? (
+                            activeTags.map((seg, k) => {
+                              const h = Math.max(
+                                3,
+                                (Math.abs(seg.amt) / tagBounds.maxAbs) * fullH,
+                              );
+                              return (
+                                <rect
+                                  key={seg.key}
+                                  x={startX + k * step}
+                                  y={padTop + plotH - h}
+                                  width={segW}
+                                  height={h}
+                                  fill={seg.color}
+                                  stroke={n > 1 ? "var(--surface)" : undefined}
+                                  stroke-width={n > 1 ? "1" : undefined}
+                                  vector-effect="non-scaling-stroke"
+                                />
+                              );
+                            })
+                          ) : (
+                            <rect
+                              x={i * colW + (colW - barW) / 2}
+                              y={padTop + plotH - 2}
+                              width={barW}
+                              height={2}
+                              fill="var(--cell)"
+                            />
+                          )}
+                        </g>
+                      );
+                    })}
+                  </>
+                )}
+              </svg>
+
+              <div class="chart-overlay">
+                {stats.buckets.map((b, i) => {
+                  const val = lineVals[i];
+                  const ptColor =
+                    val > 0
+                      ? EARNED_COLOR
+                      : val < 0
+                        ? SPENT_COLOR
+                        : "var(--muted)";
+                  const dotSize =
+                    props.chartFrequency === "week"
+                      ? b.active
+                        ? 5.5
+                        : 4
+                      : b.active
+                        ? 8
+                        : 6;
+                  const tagTooltip = !isAll
+                    ? tagSeries
+                        .map((s) => {
+                          const amt = b.byTag.get(s.id) ?? 0;
+                          return amt !== 0
+                            ? `${s.name}: ${amt > 0 ? "+" : ""}${formatMoney(amt, props.currency, props.privacy)}`
+                            : null;
+                        })
+                        .filter(Boolean)
+                        .join(", ")
+                    : "";
+                  const tip = isSimple
+                    ? isAll
+                      ? `${b.fullLabel} — Saved: ${val >= 0 ? "+" : ""}${formatMoney(val, props.currency, props.privacy)} (Earned ${formatMoney(b.earned, props.currency, props.privacy)}, Spent ${formatMoney(b.spent, props.currency, props.privacy)})`
+                      : `${b.fullLabel} — ${tagTooltip || "No activity"}`
+                    : isAll
+                      ? `${b.fullLabel} — Earned: ${formatMoney(b.earned, props.currency, props.privacy)}, Spent: ${formatMoney(b.spent, props.currency, props.privacy)}`
+                      : `${b.fullLabel} — ${tagTooltip || "No activity"}`;
+
+                  return (
+                    <button
+                      key={b.key}
+                      type="button"
+                      class={`chart-col-btn${b.active ? " on" : ""}`}
+                      title={tip}
+                      aria-label={tip}
+                      onClick={b.onSelect}
                     >
-                      {b.label}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
-          </>
+                      {isSimple &&
+                        (isAll ? (
+                          <span
+                            class="chart-dot"
+                            style={{
+                              top: `${(yOf(val) / svgH) * 100}%`,
+                              width: `${dotSize}px`,
+                              height: `${dotSize}px`,
+                              background: ptColor,
+                            }}
+                          />
+                        ) : (
+                          tagSeries.map((s) => {
+                            const tv = b.byTag.get(s.id) ?? 0;
+                            if (tv === 0) return null;
+                            return (
+                              <span
+                                key={String(s.id)}
+                                class="chart-dot"
+                                style={{
+                                  top: `${(yOf(tv) / svgH) * 100}%`,
+                                  width: `${dotSize}px`,
+                                  height: `${dotSize}px`,
+                                  background: s.color,
+                                }}
+                              />
+                            );
+                          })
+                        ))}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div class="chart-labels" aria-hidden="true">
+              {stats.buckets.map((b) => (
+                <span key={b.key} class={`chart-label${b.active ? " on" : ""}`}>
+                  {b.label}
+                </span>
+              ))}
+            </div>
+          </div>
         )}
-      </svg>
-      )}
+      </div>
     </section>
   );
 }
